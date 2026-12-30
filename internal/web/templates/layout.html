@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="{{if .Brand.DefaultLocale}}{{.Brand.DefaultLocale}}{{else}}en{{end}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"4..","swap":true,"error":false},{"code":"...","swap":true,"error":true}]}'>
+  <title>{{.Title}} · {{if .Brand.BrandName}}{{.Brand.BrandName}}{{else}}UltraPanel{{end}}</title>
+  {{with .Brand.FaviconURL}}<link rel="icon" href="{{.}}">{{end}}
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/passkey.js" defer></script>
+  <script src="/static/copy.js" defer></script>
+  <script src="/static/terminal.js" defer></script>
+  <script src="/static/filemgr.js" defer></script>
+  <script src="/static/ui.js" defer></script>
+</head>
+{{if .Viewer}}
+<body hx-boost="true" hx-headers='{"X-CSRF-Token": "{{.Viewer.CSRF}}"}'>
+  <div class="sidebar-backdrop" data-sidebar-backdrop aria-hidden="true"></div>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-top">
+        <a class="brand" href="{{if .Viewer.Base}}{{.Viewer.Base}}{{else}}/{{end}}">
+          {{if .Brand.LightLogoURL}}
+            <img class="brand-logo brand-logo-light" src="{{.Brand.LightLogoURL}}" alt="">
+            {{if .Brand.DarkLogoURL}}<img class="brand-logo brand-logo-dark" src="{{.Brand.DarkLogoURL}}" alt="">{{else}}<img class="brand-logo brand-logo-dark" src="{{.Brand.LightLogoURL}}" alt="">{{end}}
+          {{else}}
+            <span class="brand-mark" aria-hidden="true">◆</span>
+          {{end}}
+          <span>{{if .Brand.BrandName}}{{.Brand.BrandName}}{{else}}UltraPanel{{end}}</span>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+      {{range (sidebarForPage .)}}
+        <div class="nav-group">
+          <div class="nav-group-label">{{.Label}}</div>
+          <nav aria-label="{{.Label}}">
+            {{range .Items}}
+              <a href="{{navHref $.Viewer .Route}}" {{if navActive $.Viewer $.Active .Route}}aria-current="page"{{end}}>
+                {{navIcon .ID}}
+                {{.Label}}
+              </a>
+            {{end}}
+          </nav>
+        </div>
+      {{end}}
+      </div>
+
+      <div class="whoami">
+        <div class="whoami-user">
+          <div class="avatar-pill" aria-hidden="true">{{trunc .Viewer.Principal.Username 2}}</div>
+          <div class="whoami-meta">
+            <div class="whoami-name">{{.Viewer.Principal.Username}}</div>
+            <div class="muted small">{{if .Viewer.Account}}Customer{{else if .Viewer.Reseller}}Reseller{{else}}Administrator{{end}}</div>
+          </div>
+        </div>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{.Viewer.CSRF}}">
+          <button class="btn btn-ghost btn-small" type="submit">Sign out</button>
+        </form>
+      </div>
+    </aside>
+
+    <div class="content-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" type="button" data-sidebar-toggle aria-label="Toggle navigation" aria-expanded="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="nav-search-wrap">
+            <svg class="nav-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input class="nav-search" type="search" placeholder="Jump to section..." aria-label="Filter navigation menu" data-nav-search>
+            <span class="kbd-hint" aria-hidden="true">⌘K</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="role-pill">{{if .Viewer.Account}}Client Panel{{else if .Viewer.Reseller}}Reseller Panel{{else}}Admin Panel{{end}}</span>
+          <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" title="Toggle light or dark theme">
+            <svg class="theme-ic-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <svg class="theme-ic-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+            <span data-theme-label>Theme</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="main" id="main">
+        <header class="page-head">
+          <div>
+            <h1>{{.Title}}</h1>
+          </div>
+        </header>
+        {{template "flash" .}}
+        {{template "content" .}}
+      </main>
+    </div>
+  </div>
+</body>
+{{else}}
+<body class="auth-body">
+  {{template "content" .}}
+</body>
+{{end}}
+</html>
+
+{{define "flash"}}
+  {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+  {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
+  {{with .Secret}}
+  <div class="secret" role="status">
+    <div class="secret-label">{{.Label}}</div>
+    <code class="secret-value">{{.Value}}</code>
+    {{if .Command}}<div class="muted small">{{with .CommandLabel}}{{.}}{{else}}Run this on the node:{{end}}</div>
+    <code class="secret-value secret-cmd">{{.Command}}</code>{{end}}
+    <div class="muted small">{{.Hint}}</div>
+  </div>
+  {{end}}
+{{end}}

@@ -1,0 +1,129 @@
+{{define "content"}}
+{{with .Data}}
+<section class="stats" aria-label="Reseller resource monitoring">
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+      </div>
+      <span class="badge">{{if .R.MaxAccounts}}cap {{.R.MaxAccounts}}{{else}}unlimited{{end}}</span>
+    </div>
+    <div>
+      <div class="stat-label">Accounts</div>
+      <div class="stat-value">{{.R.Accounts}}</div>
+      <div class="stat-sub">{{if .R.MaxAccounts}}of {{.R.MaxAccounts}} allowed ({{.Suspended}} suspended){{else}}no limit ({{.Suspended}} suspended){{end}}</div>
+    </div>
+  </article>
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 12H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      </div>
+      <span class="badge">{{if .R.AllowOverselling}}overselling on{{else}}strict quota{{end}}</span>
+    </div>
+    <div>
+      <div class="stat-label">Disk (used / handed out)</div>
+      <div class="stat-value">{{size .R.DiskUsedBytes}}</div>
+      <div class="stat-sub">{{if .R.DiskMB}}{{gb .R.DiskMB}}{{else}}0 GB{{end}} allocated{{if .R.MaxDiskMB}} of {{gb .R.MaxDiskMB}}{{end}}</div>
+    </div>
+  </article>
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      </div>
+      <span class="badge">this month</span>
+    </div>
+    <div>
+      <div class="stat-label">Bandwidth (used / handed out)</div>
+      <div class="stat-value">{{size .R.BandwidthUsedBytes}}</div>
+      <div class="stat-sub">{{if .R.BandwidthAllocatedMB}}{{gb .R.BandwidthAllocatedMB}}{{else}}0 GB{{end}} allocated{{if .R.MaxBandwidthMB}} of {{gb .R.MaxBandwidthMB}}{{end}}</div>
+    </div>
+  </article>
+</section>
+
+<div class="stack">
+  <section class="card">
+    <div class="card-head">
+      <h2>Client account quotas &amp; live resource usage</h2>
+      <div class="actions-row">
+        <a class="btn btn-small btn-primary" href="/r/accounts">Provision &amp; manage accounts</a>
+        {{if .R.AllowCustomPlans}}<a class="btn btn-small" href="/r/plans">Packages &amp; Feature Manager</a>{{end}}
+        {{if .R.AllowBillingAPI}}<a class="btn btn-small" href="/r/billing">WHMCS / Blesta Billing API</a>{{end}}
+      </div>
+    </div>
+    {{if .Accounts}}
+    <table class="table">
+      <thead><tr><th>Account</th><th>Plan</th><th>Disk used / quota</th><th>Bandwidth (month)</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {{range .Accounts}}
+        <tr>
+          <td><a class="strong" href="/r/accounts/{{.ID}}">{{.Username}}</a><div class="muted small">{{.Email}}</div></td>
+          <td>{{.Plan}}</td>
+          <td>
+            {{if $.Data.Usage}}
+              {{$u := index $.Data.Usage .ID}}
+              {{size $u.DiskBytes}}{{if $u.DiskQuotaMB}} / {{gb $u.DiskQuotaMB}}{{end}}
+              {{if $u.DiskQuotaMB}}<div><meter min="0" max="{{mib $u.DiskQuotaMB}}" high="{{mib $u.DiskQuotaMB | percent 90}}" value="{{$u.DiskBytes}}">{{size $u.DiskBytes}}</meter></div>{{end}}
+            {{else}}—{{end}}
+          </td>
+          <td>
+            {{if $.Data.Usage}}
+              {{$u := index $.Data.Usage .ID}}
+              {{size $u.BandwidthMonthBytes}}{{if $u.BandwidthQuotaMB}} / {{gb $u.BandwidthQuotaMB}}{{else}} (unmetered){{end}}
+              {{if $u.BandwidthQuotaMB}}<div><meter min="0" max="{{mib $u.BandwidthQuotaMB}}" high="{{mib $u.BandwidthQuotaMB | percent 80}}" value="{{$u.BandwidthMonthBytes}}">{{size $u.BandwidthMonthBytes}}</meter></div>{{end}}
+            {{else}}—{{end}}
+          </td>
+          <td><span class="badge {{statusBadge .Status}}">{{.Status}}</span></td>
+          <td class="right"><a class="btn btn-ghost btn-small" href="/r/accounts/{{.ID}}">Manage</a></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No client accounts yet. <a href="/r/accounts">Provision your first client account</a>.</p>
+    {{end}}
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <div class="card-head">
+        <h2>Available hosting packages</h2>
+        {{if .R.AllowCustomPlans}}<a class="btn btn-small" href="/r/plans">Customize packages</a>{{end}}
+      </div>
+      {{if .Plans}}
+      <table class="table">
+        <thead><tr><th>Package</th><th>Disk</th><th>Bandwidth</th><th>Domains / Sub</th><th>Databases</th><th>Mailboxes</th></tr></thead>
+        <tbody>
+        {{range .Plans}}
+          <tr>
+            <td class="strong">{{.Name}}{{if .OwnerResellerID}} <span class="badge">custom</span>{{end}}{{with .Description}}<div class="muted small">{{.}}</div>{{end}}</td>
+            <td>{{gb .DiskMB}}</td>
+            <td>{{gb .MaxBandwidthMB}}</td>
+            <td>{{limit (int64 .MaxDomains) ""}} / {{limit (int64 .MaxSubdomains) ""}}</td>
+            <td>{{limit (int64 .MaxDatabases) ""}}</td>
+            <td>{{limit (int64 .MaxMailboxes) ""}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="muted">No packages configured yet.</p>{{end}}
+    </section>
+
+    <section class="card stack-tight">
+      <h2>Your reseller package: {{.R.Package}}</h2>
+      {{if eq .R.AccountsLeft 0}}
+      <p>All accounts in your package are in use. Terminate one, or contact your hosting provider for a larger tier.</p>
+      {{else}}
+      <p>You can provision {{if lt .R.AccountsLeft 0}}unlimited accounts{{else}}{{.R.AccountsLeft}} more account{{if ne .R.AccountsLeft 1}}s{{end}}{{end}}{{if ge .DiskLeftMB 0}} ({{gb .DiskLeftMB}} disk remaining){{end}}{{if ge .BWLeftMB 0}}, {{gb .BWLeftMB}} monthly bandwidth remaining{{end}}.</p>
+      {{end}}
+      <div class="actions-row">
+        <a class="btn btn-primary" href="/r/accounts">Manage accounts</a>
+        {{if .R.AllowCustomPlans}}<a class="btn" href="/r/plans">Feature Manager &amp; Packages</a>{{end}}
+      </div>
+      <p class="muted small">Your customers sign in at this panel with their own username and see only tools enabled in their package's Feature List.</p>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

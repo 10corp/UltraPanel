@@ -1,0 +1,65 @@
+{{define "content"}}
+{{with .Data}}
+<div class="stack">
+<section class="card">
+  <div class="actions-spread">
+    <div>
+      <h2>Default DNS Engine · {{if .DefaultProvider}}{{.DefaultProvider}}{{else}}UltraPanel Local PowerDNS (Built-in){{end}}</h2>
+      <p class="muted small">Built-in PowerDNS works automatically out of the box, or connect Cloudflare, Route 53, DigitalOcean, Hetzner, Linode, Vultr, RFC 2136, or External PowerDNS per server or per site.</p>
+    </div>
+    <a class="btn btn-small btn-primary" href="{{$.Viewer.Base}}/dns/providers">Manage DNS Providers</a>
+  </div>
+</section>
+<div class="grid-main-side">
+  <section class="card">
+    <h2>DNS zones</h2>
+    {{if .Zones}}
+    <table class="table">
+      <thead><tr><th>Zone</th>{{if not $.Viewer.Account}}<th>Account</th>{{end}}<th>Provider</th><th>Records</th><th>Setup</th></tr></thead>
+      <tbody>
+      {{range .Zones}}
+        <tr>
+          <td><a class="strong" href="{{$.Viewer.Base}}/dns/{{.ID}}">{{.Name}}</a></td>
+          {{if not $.Viewer.Account}}<td>{{.Username}}</td>{{end}}
+          <td class="small">
+            {{if .ProviderName}}{{.ProviderName}}{{else}}Local PowerDNS{{end}}
+            {{if eq .ProviderMode "local"}}<span class="tag">local</span>{{else if eq .ProviderMode "profile"}}<span class="tag">override</span>{{end}}
+          </td>
+          <td>{{.Records}}</td>
+          <td>
+            <span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span>
+            {{with .Problem}}<div class="muted small cert-error">{{trunc . 90}}</div>{{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No DNS zones yet.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <h2>Host a domain's DNS</h2>
+    {{if .Free}}
+    <form method="post" action="{{$.Viewer.Base}}/dns" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <label>Site
+        <select name="domain" required>
+          {{range .Free}}<option value="{{.ID}}">{{.Name}}{{if not $.Viewer.Account}} ({{.Username}}){{end}}</option>{{end}}
+        </select>
+      </label>
+      <button class="btn btn-primary" type="submit">Add zone</button>
+      <p class="muted small">The zone starts with the name server records and, when the server's address is known, A records for the domain and www.</p>
+    </form>
+    {{else}}
+    <p class="muted">Every site already has a zone. Add a <a href="{{$.Viewer.Base}}/sites">site</a> first.</p>
+    {{end}}
+    {{with .Nameservers}}
+    <p class="muted small">Name servers: <span class="mono">{{join . ", "}}</span></p>
+    {{end}}
+  </section>
+</div>
+</div>
+{{end}}
+{{end}}

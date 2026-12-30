@@ -1,0 +1,22 @@
+{{define "content"}}
+<div class="auth-shell">
+  <div class="auth-main">
+    <main class="auth-card">
+      <div class="brand brand-center"><span class="brand-mark" aria-hidden="true">◆</span> <span>{{if .Brand.BrandName}}{{.Brand.BrandName}}{{else}}UltraPanel{{end}}</span></div>
+      <h1 class="auth-title">Open your hosting panel</h1>
+      <p class="auth-sub">Your billing account sent you here. This link works once and for 15 minutes.</p>
+      <form method="post" action="/login/link" class="stack">
+        <input type="hidden" name="token" value="{{.Data.Token}}">
+        <button class="btn btn-primary btn-block" type="submit">Continue to your panel</button>
+      </form>
+      <p class="muted small center"><a href="/login">Sign in with your password instead</a></p>
+    </main>
+  </div>
+  <aside class="auth-aside" aria-hidden="true">
+    <div class="auth-aside-inner">
+      <p class="auth-aside-title">Single Sign-On</p>
+      <p class="auth-aside-copy">Signed one-time HMAC login verified cleanly from WHMCS or Blesta.</p>
+    </div>
+  </aside>
+</div>
+{{end}}

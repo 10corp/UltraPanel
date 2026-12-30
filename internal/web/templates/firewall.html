@@ -1,0 +1,145 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <div class="actions-spread">
+        <h2>nftables Rules</h2>
+        <form method="post" action="/firewall/sync">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <button class="btn btn-small btn-ghost" type="submit">Sync all nodes</button>
+        </form>
+      </div>
+      {{if .Rules}}
+      <table class="table">
+        <thead><tr><th>Comment</th><th>Dir</th><th>Action</th><th>Proto / Port</th><th>CIDR</th><th></th></tr></thead>
+        <tbody>
+        {{range .Rules}}
+          <tr>
+            <td class="wrap">{{.Comment}}</td>
+            <td><code>{{.Direction}}</code></td>
+            <td><span class="badge {{if eq .Action "allow"}}badge-ready{{else if eq .Action "deny"}}badge-offline{{else}}badge-enrolling{{end}}">{{.Action}}</span></td>
+            <td class="mono small">{{.Proto}} {{.PortSpec}}{{with .RateLimit}} ({{.}}){{end}}</td>
+            <td class="mono small">{{if .CIDR}}{{.CIDR}}{{else}}any{{end}}</td>
+            <td>
+              <form method="post" action="/firewall/rules/{{.ID}}/delete" hx-confirm="Delete rule {{.Comment}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No custom firewall rules defined yet. Baseline defaults allow 22, 80, and 443 inbound.</p>
+      {{end}}
+      <details>
+        <summary class="small">Rendered <code>nftables</code> Ruleset Preview</summary>
+        <pre class="code">{{.Rendered}}</pre>
+      </details>
+    </section>
+
+    <section class="card stack">
+      <div class="actions-spread">
+        <h2>CrowdSec Active Decisions</h2>
+        {{if .Nodes}}
+        <form method="get" action="/firewall" class="actions-row">
+          <select name="node" class="w-auto">
+            {{range .Nodes}}<option value="{{.ID}}" {{if eq .ID $.Data.NodeID}}selected{{end}}>{{.Hostname}}</option>{{end}}
+          </select>
+          <button class="btn btn-small btn-ghost" type="submit">Switch node</button>
+        </form>
+        {{end}}
+      </div>
+      {{if .Decisions}}
+      <table class="table compact">
+        <thead><tr><th>ID</th><th>Scope / Value</th><th>Origin</th><th>Reason</th><th>Duration</th><th></th></tr></thead>
+        <tbody>
+        {{range .Decisions}}
+          <tr>
+            <td class="mono">{{.Id}}</td>
+            <td class="mono small">{{.Scope}}: {{.Value}}</td>
+            <td><span class="tag">{{.Origin}}</span></td>
+            <td class="small wrap">{{.Scenario}}</td>
+            <td class="mono small">{{.Duration}}</td>
+            <td>
+              <form method="post" action="/firewall/crowdsec">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <input type="hidden" name="node" value="{{$.Data.NodeID}}">
+                <input type="hidden" name="cs_action" value="unban">
+                <input type="hidden" name="decision_id" value="{{.Id}}">
+                <button class="btn btn-small btn-ghost" type="submit">Unban</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted small">No active CrowdSec bans on the selected node (or agent offline).</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Add Firewall Rule</h2>
+      <form method="post" action="/firewall/rules" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Comment <input name="comment" maxlength="80" placeholder="Allow WireGuard or Monitoring" value="{{index .Form "comment"}}"></label>
+        <div class="row-2">
+          <label>Direction
+            <select name="direction">
+              <option value="in" selected>Inbound (in)</option>
+              <option value="out">Outbound (out)</option>
+            </select>
+          </label>
+          <label>Action
+            <select name="action">
+              <option value="allow" selected>Allow</option>
+              <option value="deny">Drop / Deny</option>
+              <option value="ratelimit">Rate Limit</option>
+            </select>
+          </label>
+        </div>
+        <div class="row-2">
+          <label>Protocol
+            <select name="proto">
+              <option value="tcp" selected>TCP</option>
+              <option value="udp">UDP</option>
+              <option value="any">Any</option>
+            </select>
+          </label>
+          <label>Port / Range <input name="port_spec" placeholder="443 or 8000-8100" value="{{index .Form "port_spec"}}"></label>
+        </div>
+        <label>IP / CIDR <span class="muted small">(optional)</span>
+          <input name="cidr" placeholder="203.0.113.0/24" value="{{index .Form "cidr"}}">
+        </label>
+        <label>Rate Limit <span class="muted small">(for ratelimit action)</span>
+          <input name="rate_limit" placeholder="30/minute" value="{{index .Form "rate_limit"}}">
+        </label>
+        <button class="btn btn-primary" type="submit">Add &amp; Push Rule</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Ban IP in CrowdSec</h2>
+      {{if .NodeID}}
+      <form method="post" action="/firewall/crowdsec" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="node" value="{{.NodeID}}">
+        <input type="hidden" name="cs_action" value="ban">
+        <label>IP Address or CIDR <input name="ip" required placeholder="198.51.100.42"></label>
+        <label>Duration <input name="duration" value="4h" placeholder="4h"></label>
+        <label>Reason <input name="reason" placeholder="manual admin ban"></label>
+        <button class="btn btn-danger" type="submit">Ban IP</button>
+      </form>
+      {{else}}
+      <p class="muted">Enroll a ready node first to manage CrowdSec bans.</p>
+      {{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

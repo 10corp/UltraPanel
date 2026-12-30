@@ -1,0 +1,26 @@
+{{define "packagefields"}}
+<input type="hidden" name="pkg_options" value="1">
+<label>Name <input name="name" required maxlength="64" placeholder="Reseller S" value="{{index .Form "name"}}"></label>
+<label>Description <span class="muted small">(optional)</span>
+  <input name="description" maxlength="200" value="{{index .Form "description"}}"></label>
+<div class="row-2">
+  <label>Max accounts <input name="max_accounts" inputmode="numeric" required value="{{index .Form "max_accounts"}}"></label>
+  <label>Disk pool (GB) <input name="disk_gb" inputmode="decimal" required value="{{index .Form "disk_gb"}}"></label>
+  <label>Monthly bandwidth pool (GB) <input name="bandwidth_gb" inputmode="decimal" required value="{{index .Form "bandwidth_gb"}}"></label>
+</div>
+<div class="stack-tight">
+  <label class="check"><input type="checkbox" name="allow_custom_plans" {{if eq (index .Form "allow_custom_plans") "on"}}checked{{end}}> Allow reseller to build custom hosting packages &amp; Feature Manager lists</label>
+  <label class="check"><input type="checkbox" name="allow_overselling" {{if eq (index .Form "allow_overselling") "on"}}checked{{end}}> Allow overselling (skip cumulative plan quota sum check; bill actual usage)</label>
+  <label class="check"><input type="checkbox" name="allow_billing_api" {{if eq (index .Form "allow_billing_api") "on"}}checked{{end}}> Allow WHMCS / Blesta Billing API integration under this reseller sandbox</label>
+</div>
+<fieldset class="stack-tight">
+  <legend>Shared provider plans included (optional if custom packages enabled)</legend>
+  {{range .Plans}}<label class="check"><input type="checkbox" name="plan" value="{{.ID}}" {{if has $.Ticked .ID}}checked{{end}}> {{.Name}} <span class="muted small">({{gb .DiskMB}} disk · {{gb .MaxBandwidthMB}} BW)</span></label>
+  {{else}}<p class="muted small">Create a <a href="/plans">plan</a> first.</p>{{end}}
+</fieldset>
+<fieldset class="stack-tight">
+  <legend>Allowed Feature Manager tools ceiling</legend>
+  {{range .Features}}<label class="check"><input type="checkbox" name="feature" value="{{.}}" {{if has $.FTicked .}}checked{{end}}> {{featureLabel .}} <span class="muted small mono">({{.}})</span></label>{{end}}
+</fieldset>
+<p class="muted small">0 means no limit. Unless overselling is enabled, custom plans and assigned plans must fit inside the reseller's disk and monthly bandwidth caps.</p>
+{{end}}

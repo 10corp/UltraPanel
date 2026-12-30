@@ -1,0 +1,45 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{.BackURL}}">Sites</a> / Logs (<span class="strong">{{.Site.Domain}}</span>)</p>
+  <a class="btn btn-ghost btn-small" href="{{.BackURL}}">Back to sites</a>
+</div>
+
+<section class="card stack">
+  <form method="get" action="{{.URL}}" class="actions-row">
+    <select name="kind" class="w-auto">
+      <option value="access" {{if eq .Kind "access"}}selected{{end}}>Access log (Caddy edge)</option>
+      <option value="error" {{if eq .Kind "error"}}selected{{end}}>Error log</option>
+    </select>
+    <select name="status" class="w-auto">
+      <option value="">All HTTP statuses</option>
+      <option value="2xx" {{if eq .StatusClass "2xx"}}selected{{end}}>2xx Success</option>
+      <option value="3xx" {{if eq .StatusClass "3xx"}}selected{{end}}>3xx Redirect</option>
+      <option value="4xx" {{if eq .StatusClass "4xx"}}selected{{end}}>4xx Client Error</option>
+      <option value="5xx" {{if eq .StatusClass "5xx"}}selected{{end}}>5xx Server Error</option>
+    </select>
+    <input name="q" class="w-auto" placeholder="Filter IP, path, or UA" value="{{.Query}}">
+    <button class="btn btn-small btn-primary" type="submit">Filter</button>
+  </form>
+
+  {{if .Entries}}
+  <table class="table compact">
+    <thead><tr><th>Client IP</th><th>Request</th><th>Status</th><th>Duration (s)</th><th>Size</th></tr></thead>
+    <tbody>
+    {{range .Entries}}
+      <tr>
+        <td class="mono small">{{if .ClientIp}}{{.ClientIp}}{{else}}—{{end}}</td>
+        <td class="mono small wrap">{{if .Method}}<code>{{.Method}}</code> {{.Uri}}{{else}}{{.Raw}}{{end}}</td>
+        <td>{{if .Status}}<span class="badge {{if ge .Status 500}}badge-offline{{else if ge .Status 400}}badge-enrolling{{else}}badge-ready{{end}}">{{.Status}}</span>{{else}}—{{end}}</td>
+        <td class="mono small">{{if .DurationS}}{{printf "%.3f" .DurationS}}{{else}}—{{end}}</td>
+        <td class="muted small">{{if .Size}}{{.Size}} B{{else}}—{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No matching log lines found for {{.Site.Domain}}.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

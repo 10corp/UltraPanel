@@ -1,0 +1,150 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>Lifecycle Event Hooks</h2>
+      {{if .Hooks}}
+      <table class="table">
+        <thead><tr><th>Name</th><th>Event</th><th>Type</th><th>Target</th><th></th></tr></thead>
+        <tbody>
+        {{range .Hooks}}
+          <tr>
+            <td class="strong">{{.Name}}</td>
+            <td><span class="tag">{{.Phase}}</span> <code>{{.Event}}</code></td>
+            <td><code>{{.TargetType}}</code></td>
+            <td class="mono small wrap">{{.Target}}</td>
+            <td class="actions">
+              <form method="post" action="/integrations/hooks/{{.ID}}/test">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-ghost" type="submit">Test</button>
+              </form>
+              <form method="post" action="/integrations/hooks/{{.ID}}/delete" hx-confirm="Delete hook {{.Name}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No event hooks registered yet.</p>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>Alert Notification Channels</h2>
+      {{if .Channels}}
+      <table class="table">
+        <thead><tr><th>Name</th><th>Kind</th><th>Events</th><th></th></tr></thead>
+        <tbody>
+        {{range .Channels}}
+          <tr>
+            <td class="strong">{{.Name}}</td>
+            <td><span class="tag">{{.Kind}}</span></td>
+            <td class="small">{{if .Events}}{{join .Events ", "}}{{else}}all{{end}}</td>
+            <td class="actions">
+              <form method="post" action="/integrations/notifications/{{.ID}}/test">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-ghost" type="submit">Send test</button>
+              </form>
+              <form method="post" action="/integrations/notifications/{{.ID}}/delete" hx-confirm="Delete channel {{.Name}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No alert channels configured yet.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Register Event Hook</h2>
+      <form method="post" action="/integrations/hooks" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Name <input name="name" required placeholder="CRM account webhook" value="{{index .HookForm "name"}}"></label>
+        <div class="row-2">
+          <label>Event
+            <select name="event">
+              {{range .Events}}<option value="{{.}}">{{.}}</option>{{end}}
+            </select>
+          </label>
+          <label>Phase
+            <select name="phase">
+              <option value="post" selected>post (async notify)</option>
+              <option value="pre">pre (gate before run)</option>
+            </select>
+          </label>
+        </div>
+        <label>Target Type
+          <select name="target_type">
+            <option value="webhook" selected>HTTPS Webhook</option>
+            <option value="exec">Local executable (/etc/ultrapanel/hooks/)</option>
+          </select>
+        </label>
+        <label>URL or Script Filename <input name="target" required placeholder="https://hooks.example.com/ultrapanel" value="{{index .HookForm "target"}}"></label>
+        <label>HMAC-SHA256 Secret <span class="muted small">(optional)</span> <input name="secret" type="password" autocomplete="new-password"></label>
+        <button class="btn btn-primary" type="submit">Add Hook</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Add Notification Channel</h2>
+      <form method="post" action="/integrations/notifications" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <label>Name <input name="name" required placeholder="Ops Alerts" value="{{index .NotifyForm "name"}}"></label>
+          <label>Channel Type
+            <select name="kind">
+              {{range .ChannelKinds}}<option value="{{.}}">{{.}}</option>{{end}}
+            </select>
+          </label>
+        </div>
+        <fieldset class="stack-tight">
+          <legend>Subscribed Alert Types <span class="muted small">(empty = all)</span></legend>
+          <div class="checks">
+            {{range .AlertTypes}}<label class="check"><input type="checkbox" name="events" value="{{.}}"> <span>{{.}}</span></label>{{end}}
+          </div>
+        </fieldset>
+        <label>Webhook / Slack URL <input name="url" placeholder="https://hooks.slack.com/services/..." value="{{index .NotifyForm "url"}}"></label>
+        <label>Webhook Secret <input name="secret" type="password" autocomplete="new-password"></label>
+        <div class="row-2">
+          <label>Telegram Bot Token <input name="bot_token" autocomplete="off"></label>
+          <label>Telegram Chat ID <input name="chat_id" value="{{index .NotifyForm "chat_id"}}"></label>
+        </div>
+        <div class="row-2">
+          <label>Pushover User Key <input name="pushover_user" autocomplete="off" placeholder="For kind = pushover" value="{{index .NotifyForm "pushover_user"}}"></label>
+          <label>Pushover API Token <input name="pushover_token" type="password" autocomplete="new-password" placeholder="For kind = pushover"></label>
+        </div>
+        <details>
+          <summary class="small">SMTP Settings (for kind = smtp)</summary>
+          <div class="stack">
+            <div class="row-2">
+              <label>SMTP Host <input name="smtp_host" value="{{index .NotifyForm "smtp_host"}}"></label>
+              <label>SMTP Port <input name="smtp_port" type="number" value="{{index .NotifyForm "smtp_port"}}"></label>
+            </div>
+            <div class="row-2">
+              <label>SMTP User <input name="smtp_user"></label>
+              <label>SMTP Password <input name="smtp_password" type="password" autocomplete="new-password"></label>
+            </div>
+            <div class="row-2">
+              <label>From Email <input name="smtp_from" value="{{index .NotifyForm "smtp_from"}}"></label>
+              <label>To Email <input name="smtp_to" value="{{index .NotifyForm "smtp_to"}}"></label>
+            </div>
+            <label class="check"><input type="checkbox" name="smtp_tls"> Explicit TLS (465) / STARTTLS</label>
+          </div>
+        </details>
+        <button class="btn btn-primary" type="submit">Add Channel</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

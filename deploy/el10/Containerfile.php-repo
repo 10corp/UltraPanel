@@ -1,0 +1,50 @@
+# PHP-FPM 7.4 - 8.6+ for tenants' sites on EL10 strictly from https://repo.10corp.com/el10
+# (or configured REPO_BASE_URL) using custom source-compiled signed ultrapanel-php<XY> RPMs (NO Remi).
+FROM quay.io/almalinuxorg/almalinux@sha256:498b0b31dab82c3be22ac50efb8bf865adce85576495da20de8cedc48b29eec6
+ARG TAG
+ARG EXCLUSIVE_REPO=yes
+RUN printf 'timeout=15\nminrate=20k\n' >> /etc/dnf/dnf.conf \
+ && rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-* 2>/dev/null || true \
+ && if [ "$EXCLUSIVE_REPO" = "yes" ]; then \
+      for f in /etc/yum.repos.d/*.repo; do \
+        [ -e "$f" ] || continue; \
+        case "$(basename "$f")" in \
+          ultrapanel*.repo|almalinux*.repo|rocky*.repo) ;; \
+          *) sed -i 's/^enabled=.*/enabled=0/' "$f" ;; \
+        esac; \
+      done; \
+    fi \
+ && dnf -y upgrade \
+ && if dnf -q list available "ultrapanel-php${TAG}" >/dev/null 2>&1; then \
+      dnf -y install msmtp ca-certificates "ultrapanel-php${TAG}" && \
+      ln -sf "/opt/ultrapanel/php/${TAG}/sbin/php-fpm" /usr/local/bin/php-fpm && \
+      ln -sf "/opt/ultrapanel/php/${TAG}/bin/php" /usr/local/bin/php; \
+    else \
+      VER_DOT="$(printf '%s' "$TAG" | sed 's/^\([0-9]\)\([0-9].*\)$/\1.\2/')" && \
+      dnf -y install msmtp ca-certificates \
+        "php${VER_DOT}-php-fpm" "php${VER_DOT}-php-cli" "php${VER_DOT}-php-mysqlnd" "php${VER_DOT}-php-pdo" \
+        "php${VER_DOT}-php-mbstring" "php${VER_DOT}-php-xml" "php${VER_DOT}-php-gd" "php${VER_DOT}-php-intl" \
+        "php${VER_DOT}-php-bcmath" "php${VER_DOT}-php-pecl-zip" "php${VER_DOT}-php-soap" "php${VER_DOT}-php-sodium" \
+        "php${VER_DOT}-php-opcache" && \
+      (dnf -y install "php${VER_DOT}-php-pecl-redis6" || dnf -y install php-pecl-redis6 || true) && \
+      (dnf -y install "php${VER_DOT}-php-pecl-apcu" || dnf -y install php-pecl-apcu || true) && \
+      { [ -x /usr/local/bin/php-fpm ] || ln -sf "/usr/bin/php-fpm${VER_DOT}" /usr/local/bin/php-fpm || true; } && \
+      { [ -x /usr/local/bin/php ] || ln -sf "/usr/bin/php${VER_DOT}" /usr/local/bin/php || true; }; \
+    fi \
+ && dnf clean all \
+ && INI_D="/opt/ultrapanel/php/${TAG}/etc/php.d"; [ -d "$INI_D" ] || INI_D="/etc/php.d"; \
+    INI_MAIN="/opt/ultrapanel/php/${TAG}/etc/php.ini"; \
+    [ -f "$INI_MAIN" ] || INI_MAIN="$(php -r 'echo php_ini_loaded_file();' 2>/dev/null || true)"; \
+    [ -n "$INI_MAIN" ] && [ -f "$INI_MAIN" ] || INI_MAIN="/etc/php.ini"; \
+    mkdir -p "$INI_D" && \
+    if [ -f "$INI_MAIN" ]; then \
+      printf '%s\n' 'opcache.memory_consumption = 128' 'opcache.max_accelerated_files = 20000' 'max_input_vars = 3000' >> "$INI_MAIN"; \
+    fi && \
+    printf '%s\n' 'expose_php = Off' 'enable_dl = Off' 'allow_url_include = Off' \
+      'mysqli.default_socket = /run/mysqld/mysqld.sock' 'pdo_mysql.default_socket = /run/mysqld/mysqld.sock' \
+      'apc.shm_size = 32M' \
+      > "$INI_D/99-ultrapanel.ini" \
+ && set -e; for m in redis mysqli pdo_mysql gd intl mbstring xml dom zip sodium curl 'Zend OPcache'; do \
+      php-fpm -m | grep -qix "$m" || { echo "PHP lacks $m" >&2; exit 1; }; done \
+ && mkdir -p /srv/tenants /etc/ultrapanel/relay /run/php-fpm /run/valkey /run/mysqld \
+ && touch /etc/ultrapanel/php-fpm.conf

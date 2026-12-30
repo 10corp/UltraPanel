@@ -1,0 +1,45 @@
+# Rootless per-tenant Nginx origin container for UltraPanel on EL10.
+# Built by setup.sh when the host web server profile is locked to nginx.
+# Supports NGINX_SOURCE=direct (official nginx.org repo) or NGINX_SOURCE=repo (mirrored repo.10corp.com).
+FROM quay.io/almalinuxorg/almalinux@sha256:498b0b31dab82c3be22ac50efb8bf865adce85576495da20de8cedc48b29eec6
+ARG NGINX_SOURCE=direct
+ARG NGINX_CHANNEL=stable
+ARG EXCLUSIVE_REPO=no
+RUN printf 'timeout=15\nminrate=20k\n' >> /etc/dnf/dnf.conf \
+ && rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-* 2>/dev/null || true \
+ && if [ "$NGINX_SOURCE" = "direct" ]; then \
+      rpm --import https://nginx.org/keys/nginx_signing.key && \
+      if [ "$NGINX_CHANNEL" = "mainline" ]; then st_en=0; ml_en=1; else st_en=1; ml_en=0; fi && \
+      printf '%s\n' \
+        '[nginx-stable]' \
+        'name=nginx stable repo' \
+        'baseurl=https://nginx.org/packages/centos/$releasever/$basearch/' \
+        'gpgcheck=1' \
+        "enabled=${st_en}" \
+        'gpgkey=https://nginx.org/keys/nginx_signing.key' \
+        'module_hotfixes=true' \
+        '' \
+        '[nginx-mainline]' \
+        'name=nginx mainline repo' \
+        'baseurl=https://nginx.org/packages/mainline/centos/$releasever/$basearch/' \
+        'gpgcheck=1' \
+        "enabled=${ml_en}" \
+        'gpgkey=https://nginx.org/keys/nginx_signing.key' \
+        'module_hotfixes=true' \
+        > /etc/yum.repos.d/nginx.repo; \
+    elif [ "$EXCLUSIVE_REPO" = "yes" ]; then \
+      for f in /etc/yum.repos.d/*.repo; do \
+        [ -e "$f" ] || continue; \
+        case "$(basename "$f")" in \
+          ultrapanel*.repo|almalinux*.repo|rocky*.repo) ;; \
+          *) sed -i 's/^enabled=.*/enabled=0/' "$f" ;; \
+        esac; \
+      done; \
+    fi \
+ && dnf -y upgrade \
+ && dnf -y install nginx curl ca-certificates \
+ && dnf clean all \
+ && test -x /usr/sbin/nginx && test -f /etc/nginx/mime.types \
+ && /usr/sbin/nginx -v \
+ && mkdir -p /etc/ultrapanel/web/sites /var/log/nginx /var/cache/nginx \
+ && chmod 0777 /var/log/nginx /var/cache/nginx

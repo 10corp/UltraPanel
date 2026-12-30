@@ -1,0 +1,7 @@
+# Valkey 9.0.9 for tenants' object/session caches, reached through a Unix socket only. Built by setup.sh.
+# Pin an immutable @sha256 digest in production via VALKEY_IMAGE=docker.io/valkey/valkey@sha256:...
+ARG IMAGE
+FROM ${IMAGE}
+RUN command -v valkey-server && valkey-server --version \
+ && mkdir -p /run/valkey /etc/ultrapanel \
+ && touch /etc/ultrapanel/valkey.conf

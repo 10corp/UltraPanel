@@ -1,0 +1,264 @@
+{{define "content"}}
+{{with .Data}}
+<p class="muted small"><a href="{{$.Viewer.Base}}/mail">Mail</a> / {{.Domain.Name}}</p>
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card">
+      <h2>{{.Domain.Name}}
+        <span class="badge {{if ge .Domain.Observed .Domain.Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Domain.Desired .Domain.Observed}}</span>
+      </h2>
+      {{with .Domain.Problem}}<p class="alert alert-error">The mail server refused the last change: {{.}}</p>{{end}}
+      <p>Mail server <span class="mono">{{.Domain.Node}}</span>: IMAP on port 993 (TLS), sending on port 587 (STARTTLS) or 465 (TLS). The user name is the full address.</p>
+      {{if not $.Viewer.Account}}<p class="muted small">Account {{.Domain.Username}}</p>{{end}}
+      <p><a class="btn btn-small btn-ghost" href="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/tracking">Track Email Delivery Logs</a></p>
+    </section>
+
+    <section class="card">
+      <h2>Mailboxes</h2>
+      {{if .Mailboxes}}
+      <table class="table">
+        <thead><tr><th>Address</th><th>Size</th><th>Setup</th><th></th></tr></thead>
+        <tbody>
+        {{range .Mailboxes}}
+          <tr>
+            <td class="mono">{{.Address}}</td>
+            <td class="muted">{{if .QuotaMB}}{{.QuotaMB}} MB{{else}}no limit{{end}}</td>
+            <td>
+              <span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span>
+              {{with .Problem}}<div class="muted small cert-error">{{trunc . 90}}</div>{{end}}
+            </td>
+            <td class="actions">
+              <a class="btn btn-small btn-ghost" href="{{$.Viewer.Base}}/mail/{{$.Data.Domain.ID}}/mailboxes/{{.ID}}/sieve">Filters</a>
+              {{/* A plain form in a new tab: the redirect goes to the mail server. */}}
+              <form method="post" action="{{$.Viewer.Base}}/mail/{{$.Data.Domain.ID}}/mailboxes/{{.ID}}/webmail" target="_blank" hx-boost="false">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small" type="submit">Webmail</button>
+              </form>
+              <form method="post" action="{{$.Viewer.Base}}/mail/{{$.Data.Domain.ID}}/mailboxes/{{.ID}}/password" hx-confirm="Set a new password for {{.Address}}? The old one stops working.">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small" type="submit">New password</button>
+              </form>
+              <form method="post" action="{{$.Viewer.Base}}/mail/{{$.Data.Domain.ID}}/mailboxes/{{.ID}}/delete" hx-confirm="Remove {{.Address}}? It stops receiving mail.">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Remove</button>
+              </form>
+              <details>
+                <summary class="small">Autoresponder</summary>
+                <form method="post" action="{{$.Viewer.Base}}/mail/{{$.Data.Domain.ID}}/mailboxes/{{.ID}}/autoresponder" class="stack">
+                  <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                  <label class="check"><input type="checkbox" name="enabled" checked> Enable out-of-office reply</label>
+                  <label>Subject <input name="subject" maxlength="150" placeholder="Out of office" value="Out of office"></label>
+                  <label>Reply interval (days) <input name="days" type="number" min="1" max="90" value="7"></label>
+                  <label>Message <textarea name="body" rows="3" maxlength="4000" placeholder="Thanks for your message. I am currently away..."></textarea></label>
+                  <button class="btn btn-small btn-primary" type="submit">Save autoresponder</button>
+                </form>
+              </details>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No mailboxes yet.</p>
+      {{end}}
+    </section>
+
+    <section class="card">
+      <h2>Aliases</h2>
+      {{if .Aliases}}
+      <table class="table">
+        <thead><tr><th>Address</th><th>Forwards to</th><th>Setup</th><th></th></tr></thead>
+        <tbody>
+        {{range .Aliases}}
+          <tr>
+            <td class="mono">{{.Source}}</td>
+            <td class="mono small">{{join .Destinations ", "}}</td>
+            <td>
+              <span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span>
+              {{with .Problem}}<div class="muted small cert-error">{{trunc . 90}}</div>{{end}}
+            </td>
+            <td>
+              <form method="post" action="{{$.Viewer.Base}}/mail/{{$.Data.Domain.ID}}/aliases/{{.ID}}/delete" hx-confirm="Remove the alias {{.Source}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No aliases yet.</p>
+      {{end}}
+    </section>
+
+    <section class="card">
+      <h2>DNS records</h2>
+      {{if .Domain.ZoneID}}
+      <p>The domain's <a href="{{$.Viewer.Base}}/dns/{{.Domain.ZoneID}}">DNS zone</a> is hosted here and has these records (a record the zone already had for MX, SPF or DMARC was kept).</p>
+      {{else}}
+      <p>Add these records at the domain's DNS provider:</p>
+      {{end}}
+      <table class="table">
+        <thead><tr><th>Name</th><th>Type</th><th>Value</th></tr></thead>
+        <tbody>
+        {{range .Domain.Records}}
+          <tr><td class="mono">{{.Name}}</td><td><span class="tag">{{.Type}}</span></td><td class="mono small">{{if eq .Type "MX"}}{{.Priority}} {{end}}{{.Content}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{if not .Domain.DKIMKey}}<p class="muted small">The DKIM record appears once the mail server has made the domain's key.</p>{{end}}
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/deliverability">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <button class="btn btn-small btn-ghost" type="submit">Check live DNS deliverability (MX / SPF / DKIM / DMARC)</button>
+      </form>
+      {{with .Report}}
+      <table class="table compact">
+        <thead><tr><th>Check</th><th>Status</th><th>Record</th></tr></thead>
+        <tbody>
+          <tr><td>MX</td><td>{{if .MXOK}}<span class="badge badge-ready">pass</span>{{else}}<span class="badge badge-offline">missing</span>{{end}}</td><td class="mono small wrap">{{join .MXHosts ", "}}</td></tr>
+          <tr><td>SPF</td><td>{{if .SPFOK}}<span class="badge badge-ready">pass</span>{{else}}<span class="badge badge-offline">missing</span>{{end}}</td><td class="mono small wrap">{{.SPF}}</td></tr>
+          <tr><td>DKIM</td><td>{{if .DKIMOK}}<span class="badge badge-ready">pass</span>{{else}}<span class="badge badge-offline">missing</span>{{end}}</td><td class="mono small wrap">{{trunc .DKIM 90}}</td></tr>
+          <tr><td>DMARC</td><td>{{if .DMARCOK}}<span class="badge badge-ready">pass</span>{{else}}<span class="badge badge-offline">missing</span>{{end}}</td><td class="mono small wrap">{{.DMARC}}</td></tr>
+        </tbody>
+      </table>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>Catch-all Address (<code>*@{{.Domain.Name}}</code>)</h2>
+      <p class="muted small">Forward mail sent to any unconfigured address at <code>{{.Domain.Name}}</code> to a mailbox or external address. Clear to disable.</p>
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/catchall" class="filters">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Catch-all destination(s)
+          <input name="catchall_destination" placeholder="admin@{{.Domain.Name}} (leave empty to turn off)" value="{{index .Form "catchall_destination"}}">
+        </label>
+        <button class="btn btn-primary" type="submit">Save catch-all</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>IMAP Email Migration</h2>
+      <p class="muted small">Copy existing mail directly from a remote IMAP server into a mailbox below (private/internal network IPs blocked).</p>
+      {{if .Mailboxes}}
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/migrate" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <label>Destination mailbox
+            <select name="mailbox" required>
+              {{range .Mailboxes}}<option value="{{.ID}}" {{if eq .ID (index $.Data.Form "mig_mailbox")}}selected{{end}}>{{.Address}}</option>{{end}}
+            </select>
+          </label>
+          <label>Remote IMAP host
+            <input name="source_host" required placeholder="imap.oldhost.com" value="{{index .Form "mig_host"}}">
+          </label>
+        </div>
+        <div class="row-2">
+          <label>Port &amp; TLS
+            <input name="source_port" type="number" min="1" max="65535" required value="{{index .Form "mig_port"}}">
+          </label>
+          <label>Encryption
+            <select name="source_tls">
+              <option value="on" selected>IMAPS / TLS (recommended)</option>
+              <option value="off" {{if eq (index .Form "mig_tls") "off"}}selected{{end}}>Plain IMAP (unencrypted)</option>
+            </select>
+          </label>
+        </div>
+        <div class="row-2">
+          <label>Remote username
+            <input name="source_user" required placeholder="user@oldhost.com" value="{{index .Form "mig_user"}}">
+          </label>
+          <label>Remote password (never stored)
+            <input name="source_password" type="password" required autocomplete="off">
+          </label>
+        </div>
+        <button class="btn btn-primary" type="submit">Start IMAP import</button>
+      </form>
+      {{else}}
+      <p class="muted">Create a destination mailbox above before starting an IMAP import.</p>
+      {{end}}
+      {{if .Migrations}}
+      <table class="table compact">
+        <thead><tr><th>Mailbox</th><th>Source</th><th>Status</th><th>Copied</th><th>Started</th></tr></thead>
+        <tbody>
+        {{range .Migrations}}
+          <tr>
+            <td class="mono small">{{.Address}}</td>
+            <td class="mono small">{{.SourceUser}}@{{.SourceHost}}:{{.SourcePort}}</td>
+            <td>
+              <span class="badge {{if eq .Status "succeeded"}}badge-ready{{else if eq .Status "failed"}}badge-offline{{else}}badge-enrolling{{end}}">{{.Status}}</span>
+              {{with .Error}}<div class="err-text small wrap">{{.}}</div>{{end}}
+            </td>
+            <td>{{.CopiedMessages}}</td>
+            <td class="muted">{{short .CreatedAt}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <h2>Add a mailbox</h2>
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/mailboxes" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Address <span class="muted small">@{{.Domain.Name}}</span> <input name="local" required maxlength="64" placeholder="info" value="{{index .Form "local"}}"></label>
+        <label>Size in MB <span class="muted small">(empty: the plan's size)</span> <input name="quota" inputmode="numeric" value="{{index .Form "quota"}}"></label>
+        <button class="btn btn-primary" type="submit">Add mailbox</button>
+        <p class="muted small">A password is made for it and shown once.</p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Add an alias</h2>
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/aliases" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Address <span class="muted small">@{{.Domain.Name}}, or * for all others</span> <input name="source" required maxlength="64" placeholder="sales" value="{{index .Form "source"}}"></label>
+        <label>Forward to <span class="muted small">(one or more addresses)</span> <textarea name="destinations" required rows="3" maxlength="5000">{{index .Form "destinations"}}</textarea></label>
+        <button class="btn btn-primary" type="submit">Add alias</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Spam Filter Thresholds (Rspamd)</h2>
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/spam" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <label>Subject tag score <input name="spam_subject_score" type="number" step="0.5" min="1" max="30" value="6.0"></label>
+          <label>Reject score <input name="spam_reject_score" type="number" step="0.5" min="2" max="50" value="15.0"></label>
+        </div>
+        <button class="btn btn-small btn-ghost" type="submit">Update Spam Thresholds</button>
+      </form>
+      <p class="muted small">Inbound + outbound (<code>Settings-ID</code>) Bayes, Fuzzy, Neural, URL-RBL, ClamAV &amp; Dovecot IMAP Spam/Ham auto-learning (excluding Trash) active.</p>
+    </section>
+
+    <section class="card stack">
+      <h2>Webmail SSO Frontend</h2>
+      <p class="muted small">Active SSO launcher: <span class="badge badge-ready">{{if .WebmailEffective}}{{.WebmailEffective}}{{else}}roundcube{{end}}</span></p>
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/webmail-client" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Preferred Webmail Client
+          <select name="webmail_client">
+            <option value="" {{if eq .WebmailOverride ""}}selected{{end}}>Inherit server default ({{if .WebmailDefault}}{{.WebmailDefault}}{{else}}roundcube{{end}})</option>
+            <option value="roundcube" {{if eq .WebmailOverride "roundcube"}}selected{{end}}>Roundcube</option>
+            <option value="snappymail" {{if eq .WebmailOverride "snappymail"}}selected{{end}}>SnappyMail</option>
+          </select>
+        </label>
+        <button class="btn btn-small btn-primary" type="submit">Save Webmail Client</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Turn off mail</h2>
+      <p class="muted small">{{.Domain.Name}} stops receiving mail, and its mailboxes and aliases are removed. The mail records this panel added leave the DNS zone.</p>
+      <form method="post" action="{{$.Viewer.Base}}/mail/{{.Domain.ID}}/delete" hx-confirm="Turn off mail for {{.Domain.Name}} and remove all its mailboxes?">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <button class="btn btn-danger" type="submit">Turn off mail</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

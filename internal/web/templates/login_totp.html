@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="auth-shell">
+  <div class="auth-main">
+    <main class="auth-card">
+      <div class="brand brand-center"><span class="brand-mark" aria-hidden="true">◆</span> <span>{{if .Brand.BrandName}}{{.Brand.BrandName}}{{else}}UltraPanel{{end}}</span></div>
+      <h1 class="auth-title">Two-factor verification</h1>
+      {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+      {{with .Data}}
+      <p class="auth-sub">Signing in as <span class="strong">{{.Username}}</span>. Enter the 6-digit code from your authenticator app or an 8-character backup recovery code.</p>
+      <form method="post" action="/login/totp" class="stack">
+        <input type="hidden" name="token" value="{{.Token}}">
+        <label>Verification code
+          <input name="code" required maxlength="16" autofocus autocomplete="one-time-code" placeholder="123456 or XXXX-XXXX">
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">Verify and sign in</button>
+      </form>
+      {{end}}
+      <p class="muted small center"><a href="/login">Back to sign in</a></p>
+    </main>
+  </div>
+  <aside class="auth-aside" aria-hidden="true">
+    <div class="auth-aside-inner">
+      <p class="auth-aside-title">Protected Session</p>
+      <p class="auth-aside-copy">Hardware passkeys and TOTP verification keep administrative and tenant hosting sessions secured.</p>
+    </div>
+  </aside>
+</div>
+{{end}}

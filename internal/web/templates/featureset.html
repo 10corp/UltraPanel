@@ -1,0 +1,32 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <section class="card stack">
+    <h2>{{if .Editable}}Edit feature list: {{.Set.Name}}{{else}}Feature list: {{.Set.Name}} (read-only){{end}}</h2>
+    {{if .Editable}}
+    <form method="post" action="{{$.Viewer.Base}}/feature-sets/{{.Set.ID}}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <label>Name <input name="name" required maxlength="64" value="{{index .Form "name"}}"></label>
+      {{template "featurefields" (dict "Features" .Features "Ticked" .Ticked)}}
+      <button class="btn btn-primary" type="submit">Save feature list</button>
+    </form>
+    {{if eq .Set.Plans 0}}
+    <form method="post" action="{{$.Viewer.Base}}/feature-sets/{{.Set.ID}}/delete" hx-confirm="Delete feature list {{.Set.Name}}?">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <button class="btn btn-danger btn-small" type="submit">Delete unused feature list</button>
+    </form>
+    {{end}}
+    {{else}}
+    <p class="small">Enabled tools: {{if .Set.Features}}{{join .Set.Features ", "}}{{else}}none{{end}}</p>
+    <p class="muted small">This is a provider-managed feature list. Create your own custom feature list to customize tool visibility for your packages.</p>
+    {{end}}
+  </section>
+  <section class="card">
+    <h2>Who it affects</h2>
+    <p>{{.Set.Plans}} plan{{if ne .Set.Plans 1}}s use{{else}} uses{{end}} this feature list. Their customers see the change on their next page load.</p>
+    <p class="muted small">Turning a feature off hides its navigation items and launchpad icons and blocks direct route access without deleting existing customer data.</p>
+    <p><a href="{{$.Viewer.Base}}/plans">Back to packages &amp; features</a></p>
+  </section>
+</div>
+{{end}}
+{{end}}

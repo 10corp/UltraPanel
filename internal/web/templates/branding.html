@@ -1,0 +1,58 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>White-Label Branding &amp; Locale</h2>
+      <form method="post" action="/branding/brand" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <label>Panel Brand Name <input name="brand_name" required maxlength="64" value="{{.Brand.BrandName}}"></label>
+          <label>Default Locale <input name="default_locale" maxlength="12" value="{{.Brand.DefaultLocale}}"></label>
+        </div>
+        <label>Light Logo URL <span class="muted small">(optional)</span> <input name="light_logo_url" value="{{.Brand.LightLogoURL}}"></label>
+        <label>Dark Logo URL <span class="muted small">(optional)</span> <input name="dark_logo_url" value="{{.Brand.DarkLogoURL}}"></label>
+        <label>Favicon URL <span class="muted small">(optional)</span> <input name="favicon_url" value="{{.Brand.FaviconURL}}"></label>
+        <label>Custom Logout Redirect URL <span class="muted small">(default: /login)</span> <input name="logout_url" value="{{.Brand.LogoutURL}}"></label>
+        <button class="btn btn-primary" type="submit">Save Branding</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Control Plane Services</h2>
+      <table class="table compact">
+        <thead><tr><th>systemd Unit</th><th>Status</th></tr></thead>
+        <tbody>
+        {{range .Services}}
+          <tr>
+            <td class="mono">{{.Unit}}</td>
+            <td><span class="badge {{if eq .State "active"}}badge-ready{{else if eq .State "unknown"}}badge-enrolling{{else}}badge-offline{{end}}">{{.State}}</span></td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Login Captcha Protection</h2>
+      <p class="muted small">Require Cloudflare Turnstile or Google reCAPTCHA on password sign-in attempts.</p>
+      <form method="post" action="/branding/captcha" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Provider
+          <select name="provider">
+            <option value="none" {{if or (eq .Captcha.Provider "none") (eq .Captcha.Provider "")}}selected{{end}}>Disabled (none)</option>
+            <option value="turnstile" {{if eq .Captcha.Provider "turnstile"}}selected{{end}}>Cloudflare Turnstile</option>
+            <option value="recaptcha" {{if eq .Captcha.Provider "recaptcha"}}selected{{end}}>Google reCAPTCHA</option>
+          </select>
+        </label>
+        <label>Site Key <input name="site_key" value="{{.Captcha.SiteKey}}"></label>
+        <label>Secret Key <span class="muted small">(stored encrypted)</span> <input name="secret" type="password" autocomplete="new-password" placeholder="Required when enabling captcha"></label>
+        <button class="btn btn-primary" type="submit">Save Captcha Settings</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

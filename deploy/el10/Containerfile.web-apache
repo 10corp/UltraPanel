@@ -1,0 +1,9 @@
+# Rootless per-tenant Apache (mpm_event + live .htaccess) origin container for UltraPanel on EL10.
+# Built by setup.sh when the host web server profile is locked to apache.
+FROM quay.io/almalinuxorg/almalinux@sha256:498b0b31dab82c3be22ac50efb8bf865adce85576495da20de8cedc48b29eec6
+RUN printf 'timeout=10\nminrate=20k\n' >> /etc/dnf/dnf.conf \
+ && dnf -y upgrade \
+ && dnf -y install httpd curl ca-certificates \
+ && dnf clean all \
+ && mkdir -p /etc/ultrapanel/web/sites /var/log/httpd /run/httpd \
+ && chmod 0777 /var/log/httpd /run/httpd

@@ -1,0 +1,37 @@
+# Rootless per-tenant Node.js LTS (22 / 24 ONLY) runtime rootfs for UltraPanel on EL10.
+# Supports NODEJS_SOURCE=direct (official NodeSource LTS RPM repo) or NODEJS_SOURCE=repo (custom repo.10corp.com).
+FROM quay.io/almalinuxorg/almalinux@sha256:498b0b31dab82c3be22ac50efb8bf865adce85576495da20de8cedc48b29eec6
+ARG NODE_MAJOR=22
+ARG NODEJS_SOURCE=direct
+ARG EXCLUSIVE_REPO=no
+RUN set -euo pipefail \
+ && case "${NODE_MAJOR}" in 22|24) ;; *) echo "Node.js must be LTS 22 or 24 only (got ${NODE_MAJOR})" >&2; exit 1 ;; esac \
+ && printf 'timeout=15\nminrate=20k\n' >> /etc/dnf/dnf.conf \
+ && rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-* 2>/dev/null || true \
+ && if [ "${NODEJS_SOURCE}" = "direct" ]; then \
+      rpm --import https://rpm.nodesource.com/gpgkey/ns-operations-public.key && \
+      printf '%s\n' \
+        "[nodesource-nodejs]" \
+        "name=Node.js ${NODE_MAJOR} LTS Packages for Enterprise Linux - \$basearch" \
+        "baseurl=https://rpm.nodesource.com/pub_${NODE_MAJOR}.x/nodistro/nodejs/\$basearch" \
+        "priority=9" \
+        "enabled=1" \
+        "gpgcheck=1" \
+        "gpgkey=https://rpm.nodesource.com/gpgkey/ns-operations-public.key" \
+        "module_hotfixes=1" \
+        > /etc/yum.repos.d/nodesource-nodejs.repo; \
+    elif [ "${EXCLUSIVE_REPO}" = "yes" ]; then \
+      for f in /etc/yum.repos.d/*.repo; do \
+        [ -e "$f" ] || continue; \
+        case "$(basename "$f")" in \
+          ultrapanel*.repo|almalinux*.repo|rocky*.repo) ;; \
+          *) sed -i 's/^enabled=.*/enabled=0/' "$f" ;; \
+        esac; \
+      done; \
+    fi \
+ && dnf -y upgrade \
+ && (dnf -y install "ultrapanel-nodejs${NODE_MAJOR}" ca-certificates 2>/dev/null || dnf -y install "nodejs-${NODE_MAJOR}.*" ca-certificates) \
+ && dnf clean all \
+ && node -v | grep -qE "^v${NODE_MAJOR}\." \
+ && npm -v \
+ && mkdir -p /app /tmp && chmod 1777 /tmp

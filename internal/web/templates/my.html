@@ -1,0 +1,150 @@
+{{define "content"}}
+{{with .Data.A}}
+{{if not .Writable}}
+<div class="alert alert-warn" role="status">
+  Your account is <span class="strong">{{.Status}}</span>{{with .SuspendedReason}}: {{.}}{{end}}. You can look around,
+  but changes are paused. Contact your hosting provider.
+</div>
+{{end}}
+<section class="stats" aria-label="Usage">
+  {{if .Has "domains"}}
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18"/></svg>
+      </div>
+      <span class="badge">{{if .MaxDomains}}limit {{.MaxDomains}}{{else}}unlimited{{end}}</span>
+    </div>
+    <div>
+      <div class="stat-label">Sites</div>
+      <div class="stat-value">{{.Sites}}</div>
+      <div class="stat-sub">{{if .MaxDomains}}of {{.MaxDomains}} allowed{{else}}no limit{{end}}</div>
+    </div>
+  </article>
+  {{end}}
+  {{if .Has "databases"}}
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+      </div>
+      <span class="badge">{{if .MaxDatabases}}limit {{.MaxDatabases}}{{else}}unlimited{{end}}</span>
+    </div>
+    <div>
+      <div class="stat-label">Databases</div>
+      <div class="stat-value">{{.Databases}}</div>
+      <div class="stat-sub">{{if .MaxDatabases}}of {{.MaxDatabases}} allowed{{else}}no limit{{end}}</div>
+    </div>
+  </article>
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </div>
+      <span class="badge">MySQL 9.7</span>
+    </div>
+    <div>
+      <div class="stat-label">Database users</div>
+      <div class="stat-value">{{.DatabaseUsers}}</div>
+      <div class="stat-sub">{{if .MaxDBConnections}}up to {{.MaxDBConnections}} connections each{{else}}no connection limit{{end}}</div>
+    </div>
+  </article>
+  {{end}}
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 12H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      </div>
+      <span class="badge badge-ready">XFS quota</span>
+    </div>
+    <div>
+      <div class="stat-label">Disk</div>
+      <div class="stat-value">{{gb .DiskMB}}</div>
+      <div class="stat-sub">{{limit .Inodes "files"}}</div>
+    </div>
+  </article>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head">
+      <h2>Quick launchpad</h2>
+      <span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span>
+    </div>
+    <div class="quick-grid">
+      {{if .Has "domains"}}
+      <a class="quick-tile" href="/my/sites"><span class="quick-tile-title">Sites &amp; Domains</span><span class="quick-tile-sub">Domains, subdomains &amp; TLS</span></a>
+      <a class="quick-tile" href="/my/apps"><span class="quick-tile-title">Apps &amp; runtimes</span><span class="quick-tile-sub">CMS &amp; Node.js apps</span></a>
+      {{end}}
+      {{if or (.Has "ssl") (.Has "domains")}}<a class="quick-tile" href="/my/ssl"><span class="quick-tile-title">SSL Status</span><span class="quick-tile-sub">AutoSSL, custom &amp; EV certs</span></a>{{end}}
+      {{if .Has "wordpress"}}<a class="quick-tile" href="/my/wordpress"><span class="quick-tile-title">WordPress</span><span class="quick-tile-sub">Install, stage &amp; CVE scan</span></a>{{end}}
+      {{if .Has "git"}}<a class="quick-tile" href="/my/git"><span class="quick-tile-title">Git deploy</span><span class="quick-tile-sub">Branches &amp; webhooks</span></a>{{end}}
+      {{if .Has "filemanager"}}<a class="quick-tile" href="/my/files"><span class="quick-tile-title">File manager</span><span class="quick-tile-sub">Upload, code editor &amp; zips</span></a>{{end}}
+      {{if .Has "databases"}}<a class="quick-tile" href="/my/databases"><span class="quick-tile-title">Databases</span><span class="quick-tile-sub">SQL studio, users &amp; dumps</span></a>{{end}}
+      {{if .Has "mail"}}<a class="quick-tile" href="/my/mail"><span class="quick-tile-title">Mail &amp; Webmail</span><span class="quick-tile-sub">Mailboxes, Sieve &amp; SSO</span></a>{{end}}
+      {{if .Has "dns"}}<a class="quick-tile" href="/my/dns"><span class="quick-tile-title">DNS zones</span><span class="quick-tile-sub">Records &amp; templates</span></a>{{end}}
+      {{if .Has "terminal"}}<a class="quick-tile" href="/my/terminal"><span class="quick-tile-title">Web terminal</span><span class="quick-tile-sub">Scoped container shell</span></a>{{end}}
+      {{if .Has "sftp"}}<a class="quick-tile" href="/my/sftp"><span class="quick-tile-title">SFTP &amp; SSH</span><span class="quick-tile-sub">Chrooted file transfer</span></a>{{end}}
+      {{if .Has "cron"}}<a class="quick-tile" href="/my/cron"><span class="quick-tile-title">Cron jobs</span><span class="quick-tile-sub">Scheduled tasks</span></a>{{end}}
+      {{if .Has "backups"}}<a class="quick-tile" href="/my/backups"><span class="quick-tile-title">Backups</span><span class="quick-tile-sub">Snapshots &amp; restores</span></a>{{end}}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Your hosting</h2>
+      <span class="tag mono">t{{.UID}}</span>
+    </div>
+    <table class="table compact">
+      <tbody>
+        <tr><td class="muted">Plan</td><td class="strong">{{.Plan}}</td></tr>
+        <tr><td class="muted">Server</td><td>{{.Node}}</td></tr>
+        <tr><td class="muted">Linux user</td><td class="mono">t{{.UID}}</td></tr>
+        <tr><td class="muted">Setup</td>
+          <td><span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span></td></tr>
+        <tr><td class="muted">CPU cores</td><td>{{cores .CPUMillicores}}</td></tr>
+        <tr><td class="muted">Memory</td><td>{{gb (int64 .MemoryMB)}}</td></tr>
+        {{if .Has "php"}}<tr><td class="muted">PHP versions</td><td>{{join .PHPVersions ", "}}</td></tr>{{end}}
+      </tbody>
+    </table>
+  </section>
+
+  {{template "usage" (dict "U" $.Data.Usage "A" .)}}
+
+  <section class="card">
+    <h2>Get started</h2>
+    <ol class="steps">
+      {{if .Has "domains"}}<li class="{{if .Sites}}done{{end}}"><a href="/my/sites">Add your site</a>, then point its DNS to the server. HTTPS follows automatically.</li>{{end}}
+      {{if .Has "filemanager"}}<li><a href="/my/files">Upload or edit files</a> directly in the browser without SFTP.</li>{{end}}
+      {{if .Has "sftp"}}<li><a href="/my/sftp">Configure SFTP &amp; SSH keys</a> for isolated chrooted uploads.</li>{{end}}
+      {{if .Has "cron"}}<li><a href="/my/cron">Schedule cron jobs</a> using isolated systemd timers.</li>{{end}}
+      <li><a href="/my/malware">Scan for malware</a> or review quarantined files.</li>
+      {{if .Has "databases"}}<li class="{{if .Databases}}done{{end}}"><a href="/my/databases">Create a database</a> and a user for your app.</li>{{end}}
+      {{if .Has "passkeys"}}<li><a href="/my/security">Add a passkey</a> to sign in without a password.</li>{{end}}
+    </ol>
+  </section>
+
+  {{if .Has "backups"}}
+  <section class="card stack">
+    <div class="card-head">
+      <h2>One-click backup</h2>
+      <span class="badge">.tar.gz</span>
+    </div>
+    <p class="muted small">Create an instant snapshot or download a complete archive (home folder + MySQL databases).</p>
+    <div class="actions-row">
+      <form method="post" action="/my/backups/one-click">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="return_to" value="my">
+        <button class="btn btn-primary" type="submit">Back up snapshot now</button>
+      </form>
+      <form method="post" action="/my/backups/download" hx-boost="false">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="return_to" value="my">
+        <button class="btn" type="submit">Download full archive (.tar.gz)</button>
+      </form>
+    </div>
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}

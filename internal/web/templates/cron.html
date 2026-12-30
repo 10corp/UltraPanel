@@ -1,0 +1,97 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{.BackURL}}">{{if $.Viewer.Account}}Overview{{else}}{{.A.Username}}{{end}}</a> / Cron jobs</p>
+  <a class="btn btn-ghost btn-small" href="{{.BackURL}}">Back</a>
+</div>
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>Scheduled Tasks ({{len .Jobs}})</h2>
+      {{if .Jobs}}
+      <table class="table">
+        <thead><tr><th>Schedule</th><th>Command</th><th>Runtime</th><th>State</th><th></th></tr></thead>
+        <tbody>
+        {{range .Jobs}}
+          <tr>
+            <td>
+              <div class="mono strong">{{.CronExpr}}</div>
+              <div class="muted small mono">{{.Schedule}}</div>
+              {{with .Description}}<div class="small wrap">{{.}}</div>{{end}}
+            </td>
+            <td class="mono small wrap">{{.Command}}{{if .Domain}}<div class="muted small">{{.Domain}} (<code>t{{.UnixUID}}</code>)</div>{{else if .UnixUID}}<div class="muted small"><code>t{{.UnixUID}}</code></div>{{end}}</td>
+            <td>{{if .PHPVersion}}<span class="tag">PHP {{.PHPVersion}}</span>{{else}}<span class="tag">tenant user</span>{{end}}</td>
+            <td>
+              {{if .Enabled}}<span class="badge badge-ready">active</span>{{else}}<span class="badge">paused</span>{{end}}
+              <span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span>
+              {{with .Problem}}<div class="err-text small wrap">{{.}}</div>{{end}}
+            </td>
+            <td class="actions">
+              <form method="post" action="{{$.Data.URL}}/{{.ID}}/toggle">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-ghost" type="submit">{{if .Enabled}}Pause{{else}}Enable{{end}}</button>
+              </form>
+              <form method="post" action="{{$.Data.URL}}/{{.ID}}/delete" hx-confirm="Remove cron job {{.Command}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No scheduled cron jobs yet.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Add Cron Job</h2>
+      <p class="muted small">Runs via UltraPanel's native Go scheduler inside your isolated <code>user-{{.A.UID}}.slice</code> (zero extra cron daemon, per-job no-overlap lock). Allowed executables: <code>php</code>, <code>wp</code>, <code>curl</code>, or scripts under <code>public_html/</code>.</p>
+      <form method="post" action="{{.URL}}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Description (optional)
+          <input name="description" maxlength="120" placeholder="WordPress cron runner" value="{{index .Form "description"}}">
+        </label>
+        <label>Common Settings / Schedule (5-field, 6-field seconds, or @macro)
+          <input name="cron_expr" list="cron-presets" required placeholder="*/15 * * * *" value="{{index .Form "cron_expr"}}">
+          <datalist id="cron-presets">
+            <option value="* * * * *">Once Per Minute (* * * * *)</option>
+            <option value="*/5 * * * *">Once Per 5 Minutes (*/5 * * * *)</option>
+            <option value="*/15 * * * *">Once Per 15 Minutes (*/15 * * * *)</option>
+            <option value="*/30 * * * *">Twice Per Hour (*/30 * * * *)</option>
+            <option value="@hourly">Once Per Hour (@hourly)</option>
+            <option value="@daily">Once Per Day (@daily)</option>
+            <option value="@weekly">Once Per Week (@weekly)</option>
+            <option value="@monthly">Once Per Month (@monthly)</option>
+            <option value="*/30 * * * * *">Every 30 Seconds (6-field)</option>
+            <option value="@every 30s">Every 30 Seconds (@every 30s)</option>
+          </datalist>
+        </label>
+        <label>Command
+          <input name="command" required maxlength="512" placeholder="php public_html/wp-cron.php" value="{{index .Form "command"}}">
+        </label>
+        {{if .Sites}}
+        <label>Website container (optional)
+          <select name="domain_id">
+            <option value="">Account root (t{{.A.UID}})</option>
+            {{range .Sites}}<option value="{{.ID}}" {{if eq .ID (index $.Data.Form "domain_id")}}selected{{end}}>{{.Name}} (t{{.UID}})</option>{{end}}
+          </select>
+        </label>
+        {{end}}
+        <label>PHP container version (optional)
+          <select name="php_version">
+            <option value="">Host tenant slice</option>
+            {{range .PHP}}<option value="{{.}}" {{if eq . (index $.Data.Form "php_version")}}selected{{end}}>PHP {{.}} container</option>{{end}}
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">Add cron job</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

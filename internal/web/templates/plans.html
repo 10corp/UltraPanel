@@ -1,0 +1,112 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+  <section class="card">
+    <h2>{{if $.Viewer.Reseller}}Your custom hosting packages{{else}}Hosting plans{{end}}</h2>
+    {{if .Plans}}
+    <table class="table">
+      <thead><tr><th>Plan</th><th>Disk</th><th>Bandwidth</th><th>Domains / Sub</th><th>SQL DBs</th><th>Email</th><th>Accounts</th></tr></thead>
+      <tbody>
+      {{range .Plans}}
+        <tr>
+          <td>
+            <a class="strong" href="{{$.Viewer.Base}}/plans/{{.ID}}">{{.Name}}</a>
+            <div class="muted small">{{if .Description}}{{.Description}} · {{end}}{{.FeatureSet}} features{{if and $.Viewer.IsAdmin .OwnerReseller}} · <span class="badge">reseller: {{.OwnerReseller}}</span>{{end}}</div>
+          </td>
+          <td>{{gb .DiskMB}}</td>
+          <td>{{gb .MaxBandwidthMB}}{{if .BandwidthSuspend}}<div class="muted small">auto-suspend</div>{{end}}</td>
+          <td>{{limit (int64 .MaxDomains) ""}} / {{limit (int64 .MaxSubdomains) ""}}</td>
+          <td>{{limit (int64 .MaxDatabases) ""}}</td>
+          <td>{{limit (int64 .MaxMailboxes) ""}}</td>
+          <td>{{.Accounts}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">{{if $.Viewer.Reseller}}No custom packages yet. Create custom tiers below within your reseller pool limits.{{else}}No plans yet.{{end}}</p>
+    {{end}}
+  </section>
+
+  {{if .SharedPlans}}
+  <section class="card">
+    <h2>Provider-shared plans</h2>
+    <p class="muted small">Global plans included in your reseller package. You can assign these to client accounts alongside your custom packages.</p>
+    <table class="table">
+      <thead><tr><th>Plan</th><th>Disk</th><th>Bandwidth</th><th>Domains / Sub</th><th>SQL DBs</th><th>Email</th></tr></thead>
+      <tbody>
+      {{range .SharedPlans}}
+        <tr>
+          <td><a class="strong" href="{{$.Viewer.Base}}/plans/{{.ID}}">{{.Name}}</a><div class="muted small">{{.FeatureSet}} features</div></td>
+          <td>{{gb .DiskMB}}</td>
+          <td>{{gb .MaxBandwidthMB}}</td>
+          <td>{{limit (int64 .MaxDomains) ""}} / {{limit (int64 .MaxSubdomains) ""}}</td>
+          <td>{{limit (int64 .MaxDatabases) ""}}</td>
+          <td>{{limit (int64 .MaxMailboxes) ""}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  {{end}}
+
+  <section class="card">
+    <h2>Feature Manager (feature lists)</h2>
+    <p class="muted small">Control which tools and icons appear inside each customer's panel interface. Changing a feature list updates all accounts on its plans immediately.</p>
+    <table class="table">
+      <thead><tr><th>Feature list</th><th>Enabled tools &amp; icons</th><th>Plans</th></tr></thead>
+      <tbody>
+      {{range .FeatureSets}}
+        <tr>
+          <td>
+            <a class="strong" href="{{$.Viewer.Base}}/feature-sets/{{.ID}}">{{.Name}}</a>
+            {{if .OwnerReseller}}<div class="muted small">by {{.OwnerReseller}}</div>{{else if $.Viewer.Reseller}}<div class="muted small">provider default</div>{{end}}
+          </td>
+          <td class="small">{{if .Features}}{{join .Features ", "}}{{else}}<span class="muted">none</span>{{end}}</td>
+          <td>{{.Plans}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  </div>
+
+  {{if .AllowCustomPlans}}
+  <div class="stack">
+  <section class="card">
+    <h2>{{if $.Viewer.Reseller}}Create custom package{{else}}Create a plan{{end}}</h2>
+    {{if $.Viewer.Reseller}}
+    <p class="muted small">
+      Pool ceilings ({{if .AllowOverselling}}overselling enabled{{else}}strict quota allocation{{end}}):
+      Disk {{gb .MaxDiskMB}} · Monthly bandwidth {{gb .MaxBandwidthMB}}.
+    </p>
+    {{end}}
+    <form method="post" action="{{$.Viewer.Base}}/plans" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      {{template "planfields" (dict "Form" .Form "FeatureSets" .FeatureSets "PHP" .PHP "PHPForm" .PHPForm)}}
+      <button class="btn btn-primary" type="submit">Create {{if $.Viewer.Reseller}}package{{else}}plan{{end}}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Create feature list</h2>
+    <form method="post" action="{{$.Viewer.Base}}/feature-sets" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <label>Name <input name="name" required maxlength="64" placeholder="WordPress Basic" value="{{index .FSForm "name"}}"></label>
+      {{template "featurefields" (dict "Features" .Features "Ticked" .FSFeatures)}}
+      <button class="btn" type="submit">Create feature list</button>
+    </form>
+  </section>
+  </div>
+  {{else}}
+  <div class="stack">
+  <section class="card">
+    <h2>Custom packages &amp; feature lists disabled</h2>
+    <p class="muted">Your reseller package currently limits you to provider-defined plans only. Contact your hosting provider if you need custom package creation.</p>
+  </section>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{end}}

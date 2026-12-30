@@ -1,0 +1,44 @@
+{{define "planfields"}}
+<label>Name <input name="name" required maxlength="64" placeholder="Starter" value="{{index .Form "name"}}"></label>
+<label>Description <span class="muted small">(optional)</span>
+  <input name="description" maxlength="500" value="{{index .Form "description"}}"></label>
+<label>Feature list
+  <select name="feature_set" required>
+    {{range .FeatureSets}}<option value="{{.ID}}" {{if eq .ID (index $.Form "feature_set")}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+</label>
+<div class="row-2">
+  <label>Disk quota (GB) <input name="disk_gb" inputmode="decimal" value="{{index .Form "disk_gb"}}"></label>
+  <label>Monthly bandwidth (GB) <input name="max_bandwidth_gb" inputmode="decimal" value="{{index .Form "max_bandwidth_gb"}}"></label>
+  <label>Inodes <input name="inodes" inputmode="numeric" value="{{index .Form "inodes"}}"></label>
+  <label>CPU cores <input name="cpu" inputmode="decimal" value="{{index .Form "cpu"}}"></label>
+  <label>Memory (GB) <input name="memory_gb" inputmode="decimal" value="{{index .Form "memory_gb"}}"></label>
+  <label>Max Processes / PIDs (TasksMax) <input name="tasks_max" inputmode="numeric" value="{{index .Form "tasks_max"}}"></label>
+  <label>IOPS limit (read/write per sec) <input name="iops_limit" inputmode="numeric" value="{{index .Form "iops_limit"}}"></label>
+  <label>Domains (addon &amp; primary) <input name="max_domains" inputmode="numeric" value="{{index .Form "max_domains"}}"></label>
+  <label>Subdomains <input name="max_subdomains" inputmode="numeric" value="{{index .Form "max_subdomains"}}"></label>
+  <label>SQL databases <input name="max_databases" inputmode="numeric" value="{{index .Form "max_databases"}}"></label>
+  <label>Email accounts (mailboxes) <input name="max_mailboxes" inputmode="numeric" value="{{index .Form "max_mailboxes"}}"></label>
+  <label>Mailbox size (MB) <input name="mailbox_quota_mb" inputmode="numeric" value="{{index .Form "mailbox_quota_mb"}}"></label>
+  <label>Mail per mailbox per hour <input name="max_hourly_email" inputmode="numeric" value="{{index .Form "max_hourly_email"}}"></label>
+  <label>DB connections per user <input name="max_db_connections" inputmode="numeric" value="{{index .Form "max_db_connections"}}"></label>
+  <label>PHP processes per version <input name="php_max_children" inputmode="numeric" value="{{index .Form "php_max_children"}}"></label>
+  <label>Largest upload (MB) <input name="max_upload_mb" inputmode="numeric" value="{{index .Form "max_upload_mb"}}"></label>
+  <label>Valkey memory up to (MB) <input name="valkey_max_mb" inputmode="numeric" value="{{index .Form "valkey_max_mb"}}"></label>
+  <label>Own backup destinations <input name="max_backup_destinations" inputmode="numeric" value="{{index .Form "max_backup_destinations"}}"></label>
+  <label>Own backups kept up to (days) <input name="backup_retention_days" inputmode="numeric" value="{{index .Form "backup_retention_days"}}"></label>
+</div>
+<label class="check"><input type="checkbox" name="bandwidth_suspend" {{if eq (index .Form "bandwidth_suspend") "on"}}checked{{end}}> Auto-suspend accounts when monthly bandwidth reaches 100% (otherwise alerts only)</label>
+<fieldset class="stack-tight">
+  <legend>PHP versions</legend>
+  {{range .PHP}}<label class="check"><input type="checkbox" name="php" value="{{.}}" {{if has $.PHPForm .}}checked{{end}}> PHP {{.}}</label>{{end}}
+</fieldset>
+<p class="muted small">0 means unlimited (unmetered for bandwidth), except for PHP processes, uploads and Valkey, which always have a limit. No PHP version ticked: static sites only.</p>
+{{end}}
+
+{{define "featurefields"}}
+<fieldset class="stack-tight">
+  <legend>Tools &amp; cPanel icons</legend>
+  {{range .Features}}<label class="check"><input type="checkbox" name="feature" value="{{.}}" {{if has $.Ticked .}}checked{{end}}> <span class="strong">{{featureLabel .}}</span> <span class="muted small mono">({{.}})</span></label>{{end}}
+</fieldset>
+{{end}}

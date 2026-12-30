@@ -1,0 +1,32 @@
+[Unit]
+Description=UltraPanel node agent
+After=network-online.target mysqld.service nginx.service httpd.service vinyl.service caddy.service crowdsec.service
+Wants=network-online.target
+RequiresMountsFor=/srv/tenants
+ConditionPathExists=/etc/ultrapanel/agent/node.key
+
+# Root without a sandbox: it manages tenant Linux users, XFS project quotas, /etc configs,
+# and per-tenant rootless Podman Quadlet units.
+[Service]
+Group=ultrapanel
+RuntimeDirectory=ultrapanel-agent
+RuntimeDirectoryMode=0750
+EnvironmentFile=/etc/ultrapanel/agent.env
+ExecStart=/opt/ultrapanel/current/bin/panel-agent serve
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3
+
+# Safe daemon hardening compatible with rootless Podman, XFS quotas, nftables, and systemd management
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=~CAP_SYS_MODULE CAP_SYS_RAWIO CAP_SYS_BOOT CAP_SYS_TIME CAP_WAKE_ALARM CAP_BLOCK_SUSPEND
+SystemCallFilter=~@clock @cpu-emulation @module @obsolete @raw-io @reboot @swap
+
+[Install]
+WantedBy=multi-user.target

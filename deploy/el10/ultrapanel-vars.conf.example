@@ -1,0 +1,64 @@
+# UltraPanel Custom Installer Variables (ApisCP-style declarative configuration)
+# Copy to /root/ultrapanel-vars.conf or pass via:
+#   ./setup.sh --vars=/root/ultrapanel-vars.conf
+# Generate a copy anytime with:
+#   ./setup.sh --write-vars=/root/ultrapanel-vars.conf
+
+# Hosting stack preset: full_stack | web_only | mail_only | dns_only
+PANEL_PROFILE=full_stack
+
+# Public panel hostname and administrator email (also used for ACME expiry notices)
+# PANEL_HOST=panel.example.com
+# ADMIN_EMAIL=admin@example.com
+
+# Core & Service Toggles (yes | no)
+INSTALL_PANEL=yes
+INSTALL_WEB=yes
+WEB_SERVER=nginx          # Locked mutually-exclusive origin web server: nginx | apache
+PHP_SOURCE=repo           # repo (custom signed RPMs, no Remi) | almalinux10 | openpanel
+PHP_VERSIONS="7.4 8.0 8.1 8.2 8.3 8.4 8.5 8.6"
+PERCONA_SOURCE=direct     # direct (official Percona repo) | repo (from REPO_BASE_URL)
+NGINX_SOURCE=direct       # direct (official nginx.org repo) | repo (from REPO_BASE_URL)
+NGINX_CHANNEL=stable      # stable | mainline (when NGINX_SOURCE=direct)
+NODEJS_SOURCE=direct      # direct (official NodeSource LTS repo) | repo (from REPO_BASE_URL)
+NODEJS_VERSIONS="22 24"   # LTS only (22 and/or 24)
+CADDY_SOURCE=direct       # direct (rolling xcaddy + CRS v4.11.0) | repo (ultrapanel-caddy RPM)
+PDNS_SOURCE=direct        # direct (powerdns-auth-51 repo) | repo (from REPO_BASE_URL)
+RSPAMD_SOURCE=direct      # direct (rolling rspamd.com repo) | repo (from REPO_BASE_URL)
+INSTALL_VINYL=yes
+INSTALL_MALWARE=yes
+INSTALL_MYSQL=yes
+INSTALL_MAIL=no           # Set to yes on mail_only or full mail hosting nodes
+INSTALL_DNS=yes           # Default built-in Authoritative PowerDNS (PostgreSQL gpgsql + REST API)
+
+# Authoritative nameservers written to ULTRAPANEL_NAMESERVERS (auto-derived ns1/ns2 if blank)
+# ULTRAPANEL_NAMESERVERS="ns1.example.com,ns2.example.com"
+
+# Optional external default DNS provider to seed alongside built-in PowerDNS:
+# cloudflare | route53 | digitalocean | hetzner | linode | vultr | powerdns-external | rfc2136
+# DNS_DEFAULT_PROVIDER=cloudflare
+# DNS_DEFAULT_NAME="Global Cloudflare Default"
+# Store credentials in a root-only 0600 file (KEY=VALUE or JSON), never on command-line argv:
+# DNS_DEFAULT_CREDS_FILE=/root/.ultrapanel-dns-creds.conf
+
+# ACME SSL / DNS-01 control-plane & edge issuance
+ULTRAPANEL_ACME_ACCEPT_TOS=false
+# ULTRAPANEL_ACME_DIRECTORY=https://acme-v02.api.letsencrypt.org/directory
+
+# Storage & SSH Hardening
+# TENANT_DEV=/dev/disk/by-id/...
+TENANT_IMAGE_SIZE=10G
+LOCKDOWN_SSH=no
+# ULTRAPANEL_PG_WG_CIDR=10.88.0.0/24
+# MYSQL_BIND_ADDRESS=127.0.0.1
+
+# Self-Hosted Repo & Update Channel
+UPDATE_CHANNEL=stable     # stable (default production UI) | beta (CLI staging only)
+AUTO_UPDATE_POLICY=manual # manual | security | automatic (applies Stable updates via ultrapanel-upcp.timer)
+EXCLUSIVE_REPO=yes        # yes = install PHP/DB/security software strictly from REPO_BASE_URL (fail-closed GPG)
+REPO_BASE_URL=https://repo.10corp.com/el10
+# ULTRAPANEL_RELEASE_PUBKEY=<base64-or-hex-ed25519-pubkey>
+# Optional mTLS client entitlement certificates (Red Hat CDN model):
+# REPO_CLIENT_CERT=/etc/pki/ultrapanel-repo/client.crt
+# REPO_CLIENT_KEY=/etc/pki/ultrapanel-repo/client.key
+# REPO_CA=/etc/pki/ultrapanel-repo/ca.crt

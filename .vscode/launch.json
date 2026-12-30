@@ -1,0 +1,43 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug panel-api",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "${workspaceFolder}/cmd/panel-api",
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "UltraPanel: prepare database",
+      "env": {
+        "ULTRAPANEL_PG_DSN": "postgres://op@127.0.0.1:55432/ultrapanel?sslmode=require",
+        "ULTRAPANEL_AUTO_MIGRATE": "true",
+        "ULTRAPANEL_API_LISTEN": "127.0.0.1:8090",
+        "ULTRAPANEL_COOKIE_SECURE": "false",
+        "ULTRAPANEL_CA_DIR": "${env:LOCALAPPDATA}\\UltraPanel\\dev-ca",
+        "ULTRAPANEL_KEK_FILE": "${env:LOCALAPPDATA}\\UltraPanel\\dev-ca\\kek",
+        "ULTRAPANEL_PUBLIC_URL": "http://127.0.0.1:8090",
+        "ULTRAPANEL_UI_URL": "http://localhost:8090",
+        "ULTRAPANEL_DEFAULT_WEB_SERVER": "nginx",
+        "ULTRAPANEL_NAMESERVERS": "ns1.example.test,ns2.example.test"
+      }
+    },
+    {
+      "name": "Debug panel-agent (dry run)",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "${workspaceFolder}/cmd/panel-agent",
+      "cwd": "${workspaceFolder}",
+      "args": ["serve"],
+      "env": {
+        "ULTRAPANEL_AGENT_DIR": "${env:LOCALAPPDATA}\\UltraPanel\\dev-node\\identity",
+        "ULTRAPANEL_STATE_DIR": "${env:LOCALAPPDATA}\\UltraPanel\\dev-node\\state",
+        "ULTRAPANEL_AGENT_LISTEN": "127.0.0.1:7443",
+        "ULTRAPANEL_AGENT_DRYRUN": "true",
+        "ULTRAPANEL_MYSQL_SOCKET": "${env:LOCALAPPDATA}\\UltraPanel\\dev-node\\no-percona-on-windows.sock",
+        "ULTRAPANEL_TENANT_ROOT": "/srv/tenants"
+      }
+    }
+  ]
+}

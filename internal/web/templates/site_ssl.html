@@ -1,0 +1,224 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{.Back}}">Sites</a> / <span class="strong">{{.Site.Domain}}</span></p>
+  <a class="btn btn-ghost btn-small" href="{{.Back}}">Back to sites</a>
+</div>
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>SSL / TLS Certificate</h2>
+      {{with .Site.CustomCert}}
+      <div class="alert alert-ok actions-spread">
+        <div>
+          {{if .IsEV}}<span class="badge badge-ready">EV SSL</span> <strong>{{.EVOrg}}</strong>{{with .EVSerial}} (Reg: {{.}}){{end}} — {{end}}
+          <span class="badge badge-ready">Custom</span> · Issuer: <span class="mono small">{{.Issuer}}</span> · Serial: <span class="mono small">{{.Serial}}</span> · Expires: <strong>{{date .NotAfter}}</strong>
+        </div>
+        <form method="post" action="{{$.Data.URL}}/revert" class="inline">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <button class="btn btn-ghost btn-small" type="submit">Revert to AutoSSL</button>
+        </form>
+      </div>
+      {{else}}
+      <div class="actions-spread">
+        <div>
+          {{if .Site.AutoSSLExcluded}}
+          <span class="badge">Excluded</span> <span class="small muted">AutoSSL is excluded for this domain.</span>
+          {{else if eq .Site.CertStatus "issued"}}
+          <span class="badge badge-ready">Active</span>
+          {{else if eq .Site.CertStatus "pending_dns"}}
+          <span class="badge badge-pending">Pending DNS</span>
+          {{else if or (eq .Site.CertStatus "failed") (eq .Site.CertStatus "expired")}}
+          <span class="badge badge-failed">Failed</span>
+          {{else}}
+          <span class="badge badge-pending">Pending</span>
+          {{end}}
+          {{if .Site.CertIssuer}}<span class="small muted"> · Issuer: <span class="mono">{{.Site.CertIssuer}}</span></span>{{end}}
+          {{if not .Site.CertNotAfter.IsZero}}<span class="small muted"> · Expires: <strong>{{date .Site.CertNotAfter}}</strong></span>{{end}}
+          {{if .Site.ACMEProxiedDNS}}<div class="small"><span class="badge badge-ready">Proxied DNS (Cloudflare): IP pre-check auto-bypassed ($verify_ip = false)</span></div>{{end}}
+          {{if not .Site.ACMEVerifyIP}}<div class="small"><span class="badge">Manual Override: IP pre-check skipped ($verify_ip = false)</span></div>{{end}}
+          {{if .Site.CertSANs}}<div class="small muted">SANs: <span class="mono">{{join .Site.CertSANs ", "}}</span></div>{{end}}
+          {{if .Site.CertLastError}}<div class="small muted">Last error: {{.Site.CertLastError}}</div>{{end}}
+        </div>
+        <div class="actions">
+          {{if not .Site.AutoSSLExcluded}}
+          <form method="post" action="{{.URL}}/autossl" class="inline">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            <button class="btn btn-primary btn-small" type="submit">Run AutoSSL Now</button>
+          </form>
+          {{end}}
+          <form method="post" action="{{.URL}}/verify-ip" class="inline">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            <input type="hidden" name="verify_ip" value="{{if .Site.ACMEVerifyIP}}false{{else}}true{{end}}">
+            <button class="btn btn-ghost btn-small" type="submit">{{if .Site.ACMEVerifyIP}}Skip IP Pre-check ($verify_ip = false){{else}}Enforce IP Pre-check{{end}}</button>
+          </form>
+          <form method="post" action="{{.URL}}/exclude" class="inline">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            <input type="hidden" name="excluded" value="{{if .Site.AutoSSLExcluded}}false{{else}}true{{end}}">
+            <button class="btn btn-ghost btn-small" type="submit">{{if .Site.AutoSSLExcluded}}Include in AutoSSL{{else}}Exclude from AutoSSL{{end}}</button>
+          </form>
+        </div>
+      </div>
+      {{end}}
+
+      <section class="card stack-tight">
+        <h3>Automated ACME DNS-01 SSL (Wildcard Capable)</h3>
+        <p class="muted small">Active DNS Provider for <strong>{{.Site.Domain}}</strong>: <strong>{{if .Site.DNSProviderName}}{{.Site.DNSProviderName}}{{else}}UltraPanel Local PowerDNS{{end}}</strong>{{with .Site.DNSInheritedFrom}} ({{.}}){{end}}.</p>
+        <form method="post" action="{{$.Viewer.Base}}/sites/{{.Site.SiteID}}/dns-provider" class="row-2">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <input type="hidden" name="return_to" value="ssl">
+          <label>Site DNS Provider
+            <select name="provider_choice">
+              <option value="inherit" {{if or (eq .Site.DNSProviderMode "") (eq .Site.DNSProviderMode "inherit")}}selected{{end}}>Inherit Default</option>
+              <option value="local" {{if eq .Site.DNSProviderMode "local"}}selected{{end}}>Built-in Local PowerDNS</option>
+              {{range .DNSProfiles}}
+              <option value="profile:{{.ID}}" {{if and (eq $.Data.Site.DNSProviderMode "profile") (eq $.Data.Site.DNSProviderProfID .ID)}}selected{{end}}>{{.DisplayName}} ({{.Provider}})</option>
+              {{end}}
+            </select>
+          </label>
+          <div class="align-end">
+            <button class="btn btn-small btn-ghost" type="submit">Update Provider</button>
+            <a class="btn btn-small btn-ghost" href="{{$.Viewer.Base}}/dns/providers">Providers</a>
+          </div>
+        </form>
+        <form method="post" action="{{$.Viewer.Base}}/sites/{{.Site.SiteID}}/ssl/dns01" class="stack-tight">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <label class="check"><input type="checkbox" name="wildcard"> Include Wildcard SAN (<code>*.{{.Site.Domain}}</code>)</label>
+          <button class="btn btn-primary btn-small" type="submit">Issue SSL via DNS-01</button>
+        </form>
+      </section>
+
+      <form method="post" action="{{.URL}}/custom" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Certificate / Fullchain PEM
+          <textarea name="fullchain_pem" class="code-box" rows="6" required placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+        </label>
+        <label>CA Bundle / Intermediate Chain PEM <span class="muted small">(optional if already included in Certificate PEM above)</span>
+          <textarea name="ca_bundle_pem" class="code-box" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+        </label>
+        <label>Private Key PEM <span class="muted small">(leave empty if generated by a Pending CSR below; never displayed after saving)</span>
+          <textarea name="private_key_pem" class="code-box" rows="5" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+        </label>
+        <button class="btn btn-primary" type="submit">Validate &amp; Install Certificate</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Generate Certificate Signing Request (CSR)</h2>
+      <p class="muted small">Private keys are encrypted at rest inside UltraPanel and matched automatically when you paste the issued certificate above.</p>
+      <form method="post" action="{{.URL}}/csr" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <label>Common Name (CN)
+            <input name="cn" required value="{{index .Form "cn"}}">
+          </label>
+          <label>Key Algorithm
+            <select name="key_algo">
+              <option value="ECDSA-P256" selected>ECDSA P-256 (recommended)</option>
+              <option value="RSA-2048">RSA 2048-bit</option>
+              <option value="RSA-4096">RSA 4096-bit</option>
+            </select>
+          </label>
+        </div>
+        <div class="row-2">
+          <label>Organization <span class="muted small">(required for OV/EV)</span>
+            <input name="org" placeholder="Acme Hosting Ltd.">
+          </label>
+          <label>Country (2 letters)
+            <input name="country" maxlength="2" placeholder="US">
+          </label>
+        </div>
+        <button class="btn btn-ghost" type="submit">Generate CSR</button>
+      </form>
+
+      {{if .Site.PendingCSRs}}
+      <h3>Pending CSRs</h3>
+      {{range .Site.PendingCSRs}}
+      <details>
+        <summary class="small">{{.KeyAlgorithm}} · {{short .CreatedAt}} · <span class="mono">{{trunc .PublicKeySHA256 16}}</span></summary>
+        <pre class="code" id="csr-{{.ID}}">{{.CSRPEM}}</pre>
+        <button class="btn btn-small btn-ghost" type="button" data-copy="csr-{{.ID}}">Copy CSR</button>
+      </details>
+      {{end}}
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Domain Redirect (301) &amp; Temporary Preview Domain</h2>
+      <form method="post" action="{{$.Viewer.Base}}/sites/{{.Site.SiteID}}/redirect" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Redirect All Traffic To <span class="muted small">(https:// target, leave blank to serve site normally)</span>
+          <input name="redirect_to" placeholder="https://example.com" value="{{.Site.RedirectTo}}">
+        </label>
+        <button class="btn btn-ghost" type="submit">Save Redirect</button>
+      </form>
+      <form method="post" action="{{$.Viewer.Base}}/sites/{{.Site.SiteID}}/preview" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Add Temporary Preview Subdomain Alias <span class="muted small">(base preview zone, e.g. preview.yourhost.net)</span>
+          <input name="preview_base" required placeholder="preview.yourhost.net">
+        </label>
+        <button class="btn btn-ghost" type="submit">Create Preview Alias</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>TLS Protocol Controls</h2>
+      <form method="post" action="{{$.Viewer.Base}}/sites/{{.Site.SiteID}}/tls" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label class="check"><input type="checkbox" name="force_https" {{if .Site.ForceHTTPS}}checked{{end}}> Force HTTPS redirect (HTTP → HTTPS, 301)</label>
+        <label class="check"><input type="checkbox" name="hsts" {{if .Site.HSTS}}checked{{end}}> Enable HSTS (Strict-Transport-Security)</label>
+        <label>Minimum TLS Version
+          <select name="min_tls_version">
+            <option value="1.2" {{if eq .Site.MinTLSVersion "1.2"}}selected{{end}}>TLS 1.2 (broad compatibility)</option>
+            <option value="1.3" {{if eq .Site.MinTLSVersion "1.3"}}selected{{end}}>TLS 1.3 only (strict)</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">Save TLS settings</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Coraza WAF, Bot Blocker &amp; Directory Lock</h2>
+      <form method="post" action="{{$.Viewer.Base}}/sites/{{.Site.SiteID}}/waf" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <label>WAF Mode
+            <select name="mode">
+              <option value="off" {{if eq .Site.WAFMode "off"}}selected{{end}}>Off</option>
+              <option value="detect" {{if eq .Site.WAFMode "detect"}}selected{{end}}>Log only (Detection)</option>
+              <option value="on" {{if eq .Site.WAFMode "on"}}selected{{end}}>Block attacks</option>
+            </select>
+          </label>
+          <label>OWASP CRS Paranoia Level
+            <select name="paranoia">
+              <option value="1" {{if eq .Site.WAFParanoia 1}}selected{{end}}>Level 1 (default)</option>
+              <option value="2" {{if eq .Site.WAFParanoia 2}}selected{{end}}>Level 2</option>
+              <option value="3" {{if eq .Site.WAFParanoia 3}}selected{{end}}>Level 3</option>
+              <option value="4" {{if eq .Site.WAFParanoia 4}}selected{{end}}>Level 4 (strictest)</option>
+            </select>
+          </label>
+        </div>
+        <label>Excluded Rule IDs <span class="muted small">(comma-separated)</span>
+          <input name="except" placeholder="942100, 911100" value="{{index .Form "waf_except"}}">
+        </label>
+        <label>Blocked User-Agents / AI Scrapers <span class="muted small">(one substring per line)</span>
+          <textarea name="blocked_ua" rows="4" placeholder="GPTBot&#10;Bytespider&#10;CCBot">{{index .Form "blocked_ua"}}</textarea>
+        </label>
+        <fieldset class="stack-tight">
+          <legend>HTTP Basic Auth Protection <span class="muted small">(leave empty to remove)</span></legend>
+          {{if .Site.BasicAuthUsers}}<p class="muted small">Active user: <span class="mono">{{join .Site.BasicAuthUsers ", "}}</span></p>{{end}}
+          <div class="row-2">
+            <input name="basic_user" placeholder="Username">
+            <input name="basic_pass" type="password" autocomplete="new-password" placeholder="Password">
+          </div>
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Apply WAF &amp; Security</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

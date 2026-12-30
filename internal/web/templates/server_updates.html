@@ -1,0 +1,76 @@
+{{define "content"}}
+{{with .Data}}
+<div class="stack">
+  <section class="card stack">
+    <div class="actions-spread">
+      <div>
+        <h2>System &amp; Stack Updates</h2>
+        <p class="muted small">Verified EL10 Stable releases from your self-hosted SHA-512 &amp; Ed25519 signed repository. Upgrades UltraPanel, host/vendor packages, changed PHP/NGINX/Node.js containers, and gracefully reloads affected services.</p>
+      </div>
+      <div class="row">
+        <span class="pill">Installed: <strong>{{.InstalledVersion}}</strong></span>
+        <span class="badge badge-ready">Stable Release Track</span>
+      </div>
+    </div>
+
+    {{if not .Recent}}
+    <div class="banner banner-err">Recent sign-in required (within 15 minutes) to change update preferences or apply system updates. Sign out and sign back in to unlock.</div>
+    {{end}}
+
+    <form method="post" action="/server/updates/policy" class="bar">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <div class="row">
+        <strong>Update Schedule:</strong>
+        <label class="check"><input type="radio" name="policy" value="manual" {{if eq .AutoPolicy "manual"}}checked{{end}} {{if not .Recent}}disabled{{end}}> Manual Only</label>
+        <label class="check"><input type="radio" name="policy" value="security" {{if eq .AutoPolicy "security"}}checked{{end}} {{if not .Recent}}disabled{{end}}> Security Fixes Only (Auto)</label>
+        <label class="check"><input type="radio" name="policy" value="automatic" {{if eq .AutoPolicy "automatic"}}checked{{end}} {{if not .Recent}}disabled{{end}}> Automatic (Stable)</label>
+        <button class="btn btn-small btn-ghost" type="submit" {{if or (not .Recent) .UpdateRunning}}disabled{{end}}>Save Policy</button>
+      </div>
+      {{with .RepoURL}}<span class="muted small mono">{{.}}</span>{{end}}
+    </form>
+  </section>
+
+  {{with .ManifestError}}
+  <div class="alert alert-error">Manifest check failed: {{.}}</div>
+  {{end}}
+
+  <section class="card stack">
+    <div class="actions-spread">
+      <h2>Stable Release</h2>
+      <div class="row">
+        {{if .Stable}}
+          {{if .Stable.Sha512Verified}}<span class="badge badge-ready">SHA-512 Verified</span>{{end}}
+          {{if .Stable.SignatureVerified}}<span class="badge badge-ready">Signed</span>{{end}}
+        {{end}}
+      </div>
+    </div>
+    {{if .Stable}}
+    <p class="strong">Version {{.Stable.Version}}{{with .Stable.ReleasedAt}} <span class="muted small">({{.}})</span>{{end}}</p>
+    <p class="muted small mono">{{.Stable.RpmName}}</p>
+    {{with .Stable.Notes}}<p class="small">{{.}}</p>{{end}}
+    <div class="row">
+      <form method="post" action="/server/updates/apply" hx-confirm="Apply full-stack Stable update ({{.Stable.Version}}, host packages, and changed PHP/web containers)?">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="channel" value="stable">
+        <input type="hidden" name="scope" value="full">
+        <button class="btn btn-primary" type="submit" {{if or (not .Recent) .UpdateRunning}}disabled{{end}}>Update Now (Full Stack)</button>
+      </form>
+      <form method="post" action="/server/updates/apply" hx-confirm="Apply Stable security updates (OS errata, custom PHP/Caddy RPMs, and affected containers)?">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="channel" value="stable">
+        <input type="hidden" name="scope" value="security">
+        <button class="btn btn-ghost" type="submit" {{if or (not .Recent) .UpdateRunning}}disabled{{end}}>Security Updates Only</button>
+      </form>
+    </div>
+    {{else}}
+    <p class="muted">No Stable release published in <code>channels.json</code> yet. Updates will appear once synced to the repository.</p>
+    {{end}}
+  </section>
+
+  <section class="card stack">
+    <h2>Live Update Log</h2>
+    {{template "updates_log" .}}
+  </section>
+</div>
+{{end}}
+{{end}}

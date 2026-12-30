@@ -1,0 +1,103 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{.BackURL}}">{{if $.Viewer.Account}}Overview{{else}}{{.S.Username}}{{end}}</a> / SFTP &amp; SSH keys</p>
+  <a class="btn btn-ghost btn-small" href="{{.BackURL}}">Back</a>
+</div>
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>Isolated SFTP Access
+        {{if .S.Enabled}}<span class="badge badge-ready">enabled</span>{{else}}<span class="badge badge-offline">disabled</span>{{end}}
+        <span class="badge {{if ge .S.Observed .S.Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .S.Desired .S.Observed}}</span>
+      </h2>
+      {{with .S.Problem}}<div class="alert alert-error">{{.}}</div>{{end}}
+      <table class="table compact">
+        <tbody>
+          <tr><td class="muted">Host</td><td class="mono">{{.S.Hostname}}</td></tr>
+          <tr><td class="muted">Port</td><td class="mono">22</td></tr>
+          {{if .S.Sites}}
+          <tr>
+            <td class="muted">Websites</td>
+            <td>
+              {{range .S.Sites}}<div><code class="strong">t{{.UID}}</code> <span class="muted small">— {{.Name}} (isolated chroot)</span></div>{{end}}
+              <div class="muted small">Account base: <code>t{{$.Data.S.UID}}</code></div>
+            </td>
+          </tr>
+          {{else}}
+          <tr><td class="muted">Username</td><td class="mono">t{{.S.UID}}</td></tr>
+          {{end}}
+          <tr><td class="muted">Chroot directory</td><td class="mono">/ <span class="muted small">(maps cleanly to isolated site home)</span></td></tr>
+          <tr><td class="muted">Protocol</td><td>Chrooted OpenSSH <code>internal-sftp</code> only (shell &amp; legacy FTP disabled)</td></tr>
+        </tbody>
+      </table>
+      <form method="post" action="{{.URL}}/toggle" class="actions-row">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if .S.Enabled}}
+          <input type="hidden" name="enabled" value="off">
+          <button class="btn btn-danger" type="submit">Disable SFTP access</button>
+        {{else}}
+          <input type="hidden" name="enabled" value="on">
+          <button class="btn btn-primary" type="submit">Enable SFTP access</button>
+        {{end}}
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Authorized SSH Keys ({{len .S.Keys}})</h2>
+      {{if .S.Keys}}
+      <table class="table compact">
+        <thead><tr><th>Label</th><th>Fingerprint</th><th>Added</th><th></th></tr></thead>
+        <tbody>
+        {{range .S.Keys}}
+          <tr>
+            <td class="strong">{{.Label}}</td>
+            <td class="mono small wrap">{{.Fingerprint}}</td>
+            <td class="muted">{{short .CreatedAt}}</td>
+            <td class="actions">
+              <form method="post" action="{{$.Data.URL}}/keys/{{.ID}}/delete" hx-confirm="Remove SSH key {{.Label}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No SSH public keys registered yet. Key-based authentication is recommended over passwords.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Add SSH Public Key</h2>
+      <form method="post" action="{{.URL}}/keys" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Label
+          <input name="label" required maxlength="64" placeholder="Work laptop" autocomplete="off">
+        </label>
+        <label>OpenSSH public key
+          <textarea name="public_key" rows="4" required spellcheck="false" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... user@laptop"></textarea>
+        </label>
+        <button class="btn btn-primary" type="submit">Add SSH key</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Set SFTP Password</h2>
+      <p class="muted small">Leave blank to auto-generate a strong password shown once, or set a custom one (8–256 chars).</p>
+      <form method="post" action="{{.URL}}/password" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Password (optional)
+          <input name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" placeholder="Leave blank to generate">
+        </label>
+        <button class="btn" type="submit">Set SFTP password</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

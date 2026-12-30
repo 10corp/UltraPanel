@@ -1,0 +1,50 @@
+# SELinux rules for UltraPanel web nodes (ADR-003..ADR-007). Built and loaded by setup.sh:
+#   checkmodule -M -m -o ultrapanel_web.mod ultrapanel_web.te
+#   semodule_package -o ultrapanel_web.pp -m ultrapanel_web.mod && semodule -i ultrapanel_web.pp
+#
+# Caddy, Nginx, and Apache run under httpd_t; tenant PHP-FPM and Valkey 9 containers run as
+# container_t with unique SELinux MCS category pairs. Nothing here allows cross-tenant access.
+module ultrapanel_web 2.0;
+
+require {
+	attribute port_type;
+	type httpd_t;
+	type container_t;
+	type container_file_t;
+	type mysqld_t;
+	type mysqld_var_run_t;
+	class dir { getattr open read search };
+	class file { getattr ioctl lock map open read };
+	class lnk_file { getattr read };
+	class sock_file { getattr open write };
+	class unix_stream_socket connectto;
+	class tcp_socket { name_bind name_connect };
+}
+
+# Per-tenant rootless up-web container loopback ports (10000-29999) + legacy 8081/8082.
+type ultrapanel_origin_port_t;
+typeattribute ultrapanel_origin_port_t port_type;
+allow httpd_t ultrapanel_origin_port_t:tcp_socket { name_bind name_connect };
+
+# Vinyl Cache 9.1 LTS loopback ports (6081 HTTP, 6082 admin, 6083 purge-only).
+type ultrapanel_cache_port_t;
+typeattribute ultrapanel_cache_port_t port_type;
+allow httpd_t ultrapanel_cache_port_t:tcp_socket name_connect;
+
+# UltraPanel UI/Webmail edge listeners (2082/2083 Client, 2086/2087 Admin, 2095/2096 Webmail)
+# and loopback panel-api upstream (8090).
+type ultrapanel_panel_port_t;
+typeattribute ultrapanel_panel_port_t port_type;
+allow httpd_t ultrapanel_panel_port_t:tcp_socket { name_bind name_connect };
+
+# Tenants' webroots (read-only by origin web servers) and PHP-FPM Unix sockets.
+allow httpd_t container_file_t:dir { getattr open read search };
+allow httpd_t container_file_t:file { getattr ioctl lock map open read };
+allow httpd_t container_file_t:lnk_file { getattr read };
+allow httpd_t container_file_t:sock_file { getattr write };
+allow httpd_t container_t:unix_stream_socket connectto;
+
+# Tenants' PHP containers reach Percona MySQL 9.7 LTS socket (/run/mysqld/mysqld.sock).
+allow container_t mysqld_var_run_t:dir { getattr open read search };
+allow container_t mysqld_var_run_t:sock_file { getattr open write };
+allow container_t mysqld_t:unix_stream_socket connectto;

@@ -1,0 +1,82 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "UltraPanel: run panel",
+      "detail": "Dev PostgreSQL + build + panel-api on http://localhost:8090 (Ctrl+C in the terminal to stop)",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\dev-up.ps1"],
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "panel": "dedicated", "reveal": "always", "clear": true }
+    },
+    {
+      "label": "UltraPanel: prepare database",
+      "detail": "Start the dev PostgreSQL and build, without running the panel (used before debugging)",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\dev-up.ps1", "-NoRun"],
+      "problemMatcher": [],
+      "presentation": { "panel": "shared", "reveal": "always" }
+    },
+    {
+      "label": "UltraPanel: run node agent (dry run)",
+      "detail": "panel-agent on 127.0.0.1:7443; paste a join token the first time, leave it empty later",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\dev-node.ps1", "-Token", "${input:joinToken}"],
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always", "clear": true }
+    },
+    {
+      "label": "UltraPanel: stop database",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\dev-up.ps1", "-Stop"],
+      "problemMatcher": []
+    },
+    {
+      "label": "UltraPanel: reset database (deletes dev data)",
+      "detail": "Wipes the dev database, CA and dev node, then starts fresh with a new admin",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\dev-up.ps1", "-Reset", "-NoRun"],
+      "problemMatcher": []
+    },
+    {
+      "label": "UltraPanel: unit tests",
+      "type": "process",
+      "command": "go",
+      "args": ["test", "./..."],
+      "problemMatcher": "$go",
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "UltraPanel: WHMCS adapter check (PHP)",
+      "detail": "Checks the WHMCS PHP module signature & lifecycle against the Go vector",
+      "type": "process",
+      "command": "php",
+      "args": ["${workspaceFolder}\\integrations\\whmcs\\tests\\run.php"],
+      "problemMatcher": []
+    },
+    {
+      "label": "UltraPanel: Blesta adapter check (PHP)",
+      "detail": "Checks the Blesta PHP module signature & lifecycle against the Go vector",
+      "type": "process",
+      "command": "php",
+      "args": ["${workspaceFolder}\\integrations\\blesta\\tests\\run.php"],
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "joinToken",
+      "type": "promptString",
+      "description": "Join token from the panel's Nodes page (leave empty if this node already enrolled)",
+      "default": ""
+    }
+  ]
+}

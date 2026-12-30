@@ -1,0 +1,43 @@
+        <?php
+        $this->Widget->clear();
+        $this->Widget->create($this->_('Ultrapanel.add_row.box_title', true));
+        ?>
+        <div class="inner">
+            <?php $this->Form->create(); ?>
+            <div class="title_row first">
+                <h3><?php $this->_('Ultrapanel.add_row.basic_title'); ?></h3>
+            </div>
+            <div class="pad">
+                <ul>
+                    <li>
+                        <?php $this->Form->label($this->_('Ultrapanel.row_meta.server_name', true), 'server_name'); ?>
+                        <?php $this->Form->fieldText('server_name', $vars->server_name ?? null, ['id' => 'server_name']); ?>
+                    </li>
+                    <li>
+                        <?php $this->Form->label($this->_('Ultrapanel.row_meta.host_name', true), 'host_name'); ?>
+                        <?php $this->Form->fieldText('host_name', $vars->host_name ?? null, ['id' => 'host_name']); ?>
+                    </li>
+                    <li>
+                        <?php $this->Form->label($this->_('Ultrapanel.row_meta.port', true), 'port'); ?>
+                        <?php $this->Form->fieldText('port', $vars->port ?? null, ['id' => 'port']); ?>
+                    </li>
+                    <li>
+                        <?php $this->Form->fieldCheckbox('use_ssl', 'true', (($vars->use_ssl ?? 'true') === 'true'), ['id' => 'use_ssl']); ?>
+                        <?php $this->Form->label($this->_('Ultrapanel.row_meta.use_ssl', true), 'use_ssl', ['class' => 'inline']); ?>
+                    </li>
+                    <li>
+                        <?php $this->Form->label($this->_('Ultrapanel.row_meta.integration_id', true), 'integration_id'); ?>
+                        <?php $this->Form->fieldText('integration_id', $vars->integration_id ?? null, ['id' => 'integration_id']); ?>
+                    </li>
+                    <li>
+                        <?php $this->Form->label($this->_('Ultrapanel.row_meta.api_key', true), 'api_key'); ?>
+                        <?php $this->Form->fieldPassword('api_key', ['id' => 'api_key', 'value' => $vars->api_key ?? '']); ?>
+                    </li>
+                </ul>
+            </div>
+            <div class="button_row">
+                <?php $this->Form->fieldSubmit('save', $this->_('Ultrapanel.add_row.add_btn', true), ['class' => 'btn btn-primary pull-right']); ?>
+            </div>
+            <?php $this->Form->end(); ?>
+        </div>
+        <?php $this->Widget->end(); ?>

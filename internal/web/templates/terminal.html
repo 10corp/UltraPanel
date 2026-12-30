@@ -1,0 +1,43 @@
+{{define "content"}}
+{{with .Data}}
+{{$uid := .TargetUID}}{{if not $uid}}{{$uid = .A.UID}}{{end}}
+<div class="actions-spread page-head">
+  <p class="muted small">Account <span class="mono">{{.A.Username}}</span>{{with .SiteName}} · Site <span class="strong">{{.}}</span>{{end}} (<code>t{{$uid}}</code>) · PHP {{.PHPVersion}} container on <span class="mono">{{.A.Node}}</span></p>
+  <div class="actions-row">
+    {{if or (gt (len .Sites) 1) (gt (len .PHPChoices) 1)}}
+    <form method="get" action="{{.SelfURL}}" class="actions-row">
+      {{if .Sites}}
+      <select name="site" aria-label="Select website container">
+        {{range .Sites}}<option value="{{.ID}}" {{if eq .ID $.Data.SiteID}}selected{{end}}>{{.Name}} (t{{.UID}})</option>{{end}}
+      </select>
+      {{end}}
+      {{if gt (len .PHPChoices) 1}}
+      <select name="php" aria-label="Select PHP version">
+        {{range .PHPChoices}}<option value="{{.}}" {{if eq . $.Data.PHPVersion}}selected{{end}}>PHP {{.}}</option>{{end}}
+      </select>
+      {{end}}
+      <button class="btn btn-ghost btn-small" type="submit">Switch</button>
+    </form>
+    {{end}}
+    <a class="btn btn-ghost btn-small" href="{{.BackURL}}">Back</a>
+  </div>
+</div>
+
+<section class="card stack" id="terminal-app" data-ws-url="{{.WSURL}}">
+  <div class="actions-spread">
+    <div class="actions-row">
+      <button id="term-connect" class="btn btn-small btn-primary" type="button">Connect</button>
+      <button id="term-disconnect" class="btn btn-small btn-ghost" type="button">Disconnect</button>
+      <button id="term-clear" class="btn btn-small btn-ghost" type="button">Clear</button>
+    </div>
+    <span id="term-status" class="badge">ready</span>
+  </div>
+  <pre id="term-screen" class="term-screen" tabindex="0" aria-label="Container terminal output"></pre>
+  <form id="term-form" class="term-cmd-row" autocomplete="off">
+    <input id="term-cmd" name="cmd" placeholder="Type command and press Enter (or click output above for direct keys)...">
+    <button class="btn btn-small btn-primary" type="submit">Send</button>
+  </form>
+  <p class="muted small">Runs inside rootless container <code>up-php-fpm-{{.PHPVersion}}-{{$uid}}</code> over mTLS gRPC (15 min idle timeout, no privileged host access).</p>
+</section>
+{{end}}
+{{end}}

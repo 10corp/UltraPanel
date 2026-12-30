@@ -1,0 +1,48 @@
+name: UltraPanel CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify clean-room policy (Source/ must stay untracked)
+        run: |
+          if [ -n "$(git ls-files Source/)" ]; then
+            echo "ERROR: Source/ must never be tracked in git" >&2
+            exit 1
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check gofmt on changed Go files (PRs)
+        if: github.event_name == 'pull_request'
+        run: |
+          unfmt="$(git diff --name-only --diff-filter=AM "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" -- '*.go' | xargs -r gofmt -l)"
+          if [ -n "$unfmt" ]; then
+            echo "ERROR: unformatted Go files:" >&2
+            printf '%s\n' "$unfmt" >&2
+            exit 1
+          fi
+
+      - name: Run go vet (unit + integration)
+        run: |
+          go vet ./...
+          go vet -tags integration ./...
+
+      - name: Run Go unit tests and Pass 2 RLS AST guards
+        run: go test -count=1 ./...
+
+      - name: Check EL10 & mirror shell scripts
+        run: bash -n scripts/*.sh deploy/el10/*.sh

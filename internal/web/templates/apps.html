@@ -1,0 +1,206 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <div class="actions-spread">
+        <div>
+          <h2>1-Click Web Apps &amp; CMS Installer</h2>
+          <p class="muted small">Deploy curated open-source PHP applications cleanly into any site or subfolder with automated MySQL database provisioning.</p>
+        </div>
+      </div>
+      {{if .Sites}}
+      <div class="filters">
+        <label>Search apps
+          <input type="search" data-app-search placeholder="Filter by name, category, or description...">
+        </label>
+        <label>Category
+          <select data-app-cat>
+            <option value="all">All categories</option>
+            <option value="cms">CMS</option>
+            <option value="ecommerce">E-commerce</option>
+            <option value="wiki">Wiki</option>
+            <option value="forum">Forum</option>
+            <option value="education">Education</option>
+            <option value="analytics">Analytics</option>
+            <option value="storage">Storage</option>
+            <option value="publishing">Publishing</option>
+            <option value="utility">Utility</option>
+            <option value="media">Media</option>
+          </select>
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table class="table compact">
+          <thead><tr><th>Application</th><th>Requirements</th><th>Install Target</th></tr></thead>
+          <tbody>
+          {{range .Catalog}}
+            <tr data-app-row data-app-category="{{.Category}}" data-app-text="{{.Name}} {{.Slug}} {{.Category}} {{.Description}}">
+              <td class="wrap">
+                <div class="strong">{{.Name}} <span class="tag">{{.Version}}</span> <span class="tag">{{.Category}}</span></div>
+                <div class="muted small">{{.Description}}</div>
+                {{if .InstallHints}}<div class="muted small">{{.InstallHints}}</div>{{end}}
+              </td>
+              <td>
+                <div class="mono small">PHP &ge; {{.MinPHP}}</div>
+                <div>{{if .NeedsDB}}<span class="badge badge-pending">MySQL DB</span>{{else}}<span class="badge badge-ready">Zero DB</span>{{end}}</div>
+              </td>
+              <td>
+                <form method="post" action="{{$.Viewer.Base}}/apps/cms" class="stack-tight">
+                  <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                  <input type="hidden" name="app_slug" value="{{.Slug}}">
+                  <div class="actions-row">
+                    <select name="site_id" class="w-auto" required>
+                      {{range $.Data.Sites}}<option value="{{.ID}}">{{.Name}} ({{if .PHPVersion}}PHP {{.PHPVersion}}{{else}}Static{{end}})</option>{{end}}
+                    </select>
+                    <input name="subdir" class="w-auto" placeholder="Subfolder (optional)" aria-label="Optional subfolder for {{.Name}}">
+                    <button class="btn btn-small btn-primary" type="submit">Install</button>
+                  </div>
+                  {{if .NeedsDB}}
+                  <label class="check small"><input type="checkbox" name="auto_db" checked> Auto-create MySQL database &amp; user</label>
+                  {{end}}
+                </form>
+              </td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="muted">Create a site first before installing an application.</p>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <div class="actions-spread">
+        <h2>Deployed Applications &amp; Containers</h2>
+        <form method="post" action="{{$.Viewer.Base}}/apps/scan" class="inline">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <button class="btn btn-small btn-ghost" type="submit">Scan Disk for Existing Apps</button>
+        </form>
+      </div>
+      {{if .Deployments}}
+      <div class="table-wrap">
+        <table class="table compact">
+          <thead><tr><th>Application</th><th>Type</th><th>Site / Docroot</th><th>Runtime / Status</th><th>Actions</th></tr></thead>
+          <tbody>
+          {{range .Deployments}}
+            <tr>
+              <td>
+                <div class="strong">{{.Name}} <span class="tag">{{.RuntimeVersion}}</span></div>
+                {{if not $.Viewer.Account}}<div class="muted small">{{.AccountName}}</div>{{end}}
+              </td>
+              <td><code>{{.Kind}}</code>{{if and (ne .AppSlug "") (ne .AppSlug .Kind)}} <span class="muted small">({{.AppSlug}})</span>{{end}}</td>
+              <td class="mono small">
+                {{if .Domain}}<a href="https://{{.Domain}}" target="_blank" rel="noopener">{{.Domain}}</a> · {{end}}~/{{.Docroot}}
+                <div class="small">
+                  {{if $.Viewer.Account}}
+                    <a href="/my/files?path={{urlquery .Docroot}}{{if .DomainID}}&amp;site={{urlquery .DomainID}}{{end}}">Files</a>
+                  {{else}}
+                    <a href="{{$.Viewer.Base}}/accounts/{{.AccountID}}/files?path={{urlquery .Docroot}}{{if .DomainID}}&amp;site={{urlquery .DomainID}}{{end}}">Files</a>
+                  {{end}}
+                  {{if eq .AppSlug "wordpress"}} · <a href="{{$.Viewer.Base}}/wordpress">WP Manager</a>{{end}}
+                </div>
+              </td>
+              <td>
+                {{if .Port}}<code>127.0.0.1:{{.Port}}</code> · {{end}}
+                <span class="badge {{if eq .Status "active"}}badge-ready{{else if eq .Status "stopped"}}badge-enrolling{{else}}badge-offline{{end}}">{{.Status}}</span>
+              </td>
+              <td>
+                <div class="actions">
+                  {{if ne .Kind "cms"}}
+                    {{if eq .Status "stopped"}}
+                    <form method="post" action="{{$.Viewer.Base}}/apps/{{.ID}}/start" class="inline">
+                      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                      <button class="btn btn-small btn-primary" type="submit">Start</button>
+                    </form>
+                    {{else}}
+                    <form method="post" action="{{$.Viewer.Base}}/apps/{{.ID}}/restart" class="inline">
+                      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                      <button class="btn btn-small btn-ghost" type="submit">Restart</button>
+                    </form>
+                    <form method="post" action="{{$.Viewer.Base}}/apps/{{.ID}}/stop" class="inline">
+                      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                      <button class="btn btn-small btn-ghost" type="submit">Stop</button>
+                    </form>
+                    {{end}}
+                  {{end}}
+                  <form method="post" action="{{$.Viewer.Base}}/apps/{{.ID}}/delete" hx-confirm="Remove app {{.Name}}?" class="inline">
+                    <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                    <button class="btn btn-small btn-danger" type="submit">Remove</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="muted">No apps or custom runtimes deployed yet.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Node.js Runtime</h2>
+      <p class="muted small">Launch an unprivileged rootless Podman Quadlet app proxied via Caddy HTTPS edge.</p>
+      {{if or .Accounts $.Viewer.Account}}
+      <form method="post" action="{{$.Viewer.Base}}/apps/runtime" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if not $.Viewer.Account}}
+        <label>Account
+          <select name="account" required>
+            {{range .Accounts}}<option value="{{.ID}}">{{.Username}} ({{.Node}})</option>{{end}}
+          </select>
+        </label>
+        {{end}}
+        <label>Link to Site <span class="muted small">(routes Caddy traffic to app port)</span>
+          <select name="site_id">
+            <option value="">None (internal port only)</option>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <div class="row-2">
+          <label>App Name <input name="name" required pattern="[a-z0-9-]+" placeholder="next-api"></label>
+          <label>Runtime
+            <select name="runtime">
+              <option value="nodejs" selected>Node.js</option>
+            </select>
+          </label>
+        </div>
+        <div class="row-2">
+          <label>Version
+            <select name="version" required>
+              {{range (index .Runtimes "nodejs")}}
+              <option value="{{.}}" {{if eq . "22"}}selected{{end}}>Node.js {{.}}</option>
+              {{end}}
+            </select>
+          </label>
+          <label>Loopback Port <span class="muted small">(0 = auto)</span>
+            <input name="port" type="number" min="0" max="65535" value="0" placeholder="0 or 1024-65535">
+          </label>
+        </div>
+        <label>Directory <span class="muted small">(relative to home)</span>
+          <input name="docroot" required placeholder="sites/api" value="public_html">
+        </label>
+        <label>Startup Command <span class="muted small">(no shell syntax)</span>
+          <input name="startup_cmd" placeholder="node index.js">
+        </label>
+        <label class="check small"><input type="checkbox" name="install_deps"> Run <code>npm install --omit=dev</code> if <code>package.json</code> exists</label>
+        <label>Resource Preset
+          <select name="preset">
+            <option value="small">Small (0.25 CPU, 256 MB, 100 tasks)</option>
+            <option value="medium" selected>Medium (0.5 CPU, 1024 MB, 300 tasks)</option>
+            <option value="large">Large (1.0 CPU, 2048 MB, 800 tasks)</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">Create Runtime App</button>
+      </form>
+      {{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

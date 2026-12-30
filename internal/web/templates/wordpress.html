@@ -1,0 +1,293 @@
+{{define "content"}}
+{{with .Data}}
+{{if .AutoLoginURL}}
+<section class="card stack">
+  <h2>One-Time WP-Admin Login Ready</h2>
+  <p class="small">This signed single-use token expires in 2 minutes and deletes itself from the site automatically.</p>
+  <p><a class="btn btn-primary" href="{{.AutoLoginURL}}" target="_blank" rel="noopener" hx-boost="false">Open WP-Admin now</a></p>
+</section>
+{{end}}
+
+{{if .Output}}
+<section class="card stack">
+  <h2>Command Output</h2>
+  <pre class="code">{{.Output}}</pre>
+</section>
+{{end}}
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>One-Click WordPress Install</h2>
+      {{if .Sites}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/install" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <label>Target PHP Site
+            <select name="site_id" required>
+              {{range .Sites}}<option value="{{.ID}}">{{.Name}} (PHP {{.PHPVersion}})</option>{{end}}
+            </select>
+          </label>
+          <label>Site Title
+            <input name="title" required value="{{index .Form "title"}}">
+          </label>
+        </div>
+        <div class="row-2">
+          <label>Admin Username <input name="admin_user" required value="{{index .Form "admin_user"}}"></label>
+          <label>Admin Email <input name="admin_email" type="email" required placeholder="admin@example.com"></label>
+        </div>
+        <label>Admin Password <span class="muted small">(optional — generated if empty)</span>
+          <input name="admin_password" type="password" autocomplete="new-password">
+        </label>
+        <label class="check"><input type="checkbox" name="auto_db"> Auto-create new MySQL database &amp; user <span class="muted small">(or enter existing credentials below)</span></label>
+        <div class="row-2">
+          <label>MySQL Database Name
+            <input name="db_name" placeholder="t100001_wp" list="wp-db-list">
+          </label>
+          <label>MySQL Database User
+            <input name="db_user" placeholder="t100001_app" list="wp-user-list">
+          </label>
+        </div>
+        <datalist id="wp-db-list">{{range .Databases}}<option value="{{.Name}}">{{end}}</datalist>
+        <datalist id="wp-user-list">{{range .DBUsers}}<option value="{{.Name}}">{{end}}</datalist>
+        <label>MySQL Database Password
+          <input name="db_password" type="password" autocomplete="off">
+        </label>
+        <button class="btn btn-primary" type="submit">Install WordPress</button>
+      </form>
+      {{else}}
+      <p class="muted">Create a site with PHP enabled first.</p>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>WP-CLI Console (Rootless Container)</h2>
+      {{if .Sites}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/wpcli" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Site
+          <select name="site_id" required>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <label>Allowed Subcommand <span class="muted small">(core, plugin, theme, option, user, cache, rewrite, search-replace, db, config)</span>
+          <input name="command" required placeholder="plugin list --status=active">
+        </label>
+        <button class="btn btn-ghost" type="submit">Run WP-CLI</button>
+      </form>
+      {{else}}
+      <p class="muted">No PHP sites available.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>One-Click WP-Admin SSO</h2>
+      {{if .Sites}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/autologin" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>WordPress Site
+          <select name="site_id" required>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <label>WP Admin Username <input name="admin_user" value="wpadmin"></label>
+        <button class="btn btn-primary" type="submit">Generate One-Time Login Link</button>
+      </form>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>Updates (Core / Plugins / Themes)</h2>
+      {{if .Sites}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/update" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Site
+          <select name="site_id" required>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <label>Update Target
+          <select name="target">
+            <option value="all">Everything (core + plugins + themes)</option>
+            <option value="core">WordPress Core</option>
+            <option value="plugins">All Plugins</option>
+            <option value="themes">All Themes</option>
+          </select>
+        </label>
+        <button class="btn btn-ghost" type="submit">Run Update</button>
+      </form>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>Scan Existing Installs &amp; Site Controls</h2>
+      {{if .Sites}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/scan" class="actions-row">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <select name="site_id" class="w-auto" required>
+          {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select>
+        <button class="btn btn-small btn-ghost" type="submit">Scan Tenant Home</button>
+      </form>
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/flag" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <select name="site_id" required>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+          <select name="wp_action">
+            <option value="debug">WP_DEBUG + WP_DEBUG_LOG</option>
+            <option value="maintenance">Maintenance Mode</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" name="enabled" checked> Enable selected mode (uncheck to disable)</label>
+        <button class="btn btn-small btn-ghost" type="submit">Apply Mode</button>
+      </form>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>Plugin &amp; Theme Presets</h2>
+      {{if .Sites}}
+      {{if .Presets}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/presets/apply" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <div class="row-2">
+          <select name="site_id" required>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+          <select name="preset_id" required>
+            {{range .Presets}}<option value="{{.ID}}">{{.Name}} ({{len .Plugins}}p / {{len .Themes}}t)</option>{{end}}
+          </select>
+        </div>
+        <button class="btn btn-small btn-primary" type="submit">Apply Preset Bundle</button>
+      </form>
+      {{end}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/presets" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>New Preset Name <input name="name" required placeholder="Agency Baseline"></label>
+        <label>Plugin Slugs <span class="muted small">(comma-separated)</span> <input name="plugins" placeholder="redis-cache, classic-editor"></label>
+        <label>Theme Slugs <input name="themes" placeholder="astra"></label>
+        <button class="btn btn-small btn-ghost" type="submit">Save Preset</button>
+      </form>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>Staging &amp; Clone</h2>
+      {{if .Sites}}
+      <form method="post" action="{{$.Viewer.Base}}/wordpress/clone" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Source Site
+          <select name="site_id" required>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <label>Target Docroot <span class="muted small">(relative to home)</span>
+          <input name="staging_docroot" required placeholder="sites/staging/public_html">
+        </label>
+        <label>Target URL
+          <input name="staging_url" required placeholder="https://staging.example.com">
+        </label>
+        <div class="actions-row">
+          <button class="btn btn-ghost" type="submit">Clone to Staging</button>
+          <button class="btn btn-ghost" type="submit" formaction="{{$.Viewer.Base}}/wordpress/push-staging">Push Staging → Live</button>
+        </div>
+      </form>
+      {{end}}
+    </section>
+  </div>
+</div>
+
+{{if .CVEEnabled}}
+<section class="card stack" aria-labelledby="h-wpcve">
+  <div class="actions-spread">
+    <div>
+      <h2 id="h-wpcve">WordPress Vulnerability Scanner (CVE)</h2>
+      <p class="muted small">Central Wordfence Intelligence / WPVulnerability advisory cache (<span class="strong">{{.CVEFeed.AdvisoryCount}}</span> advisories, status: <span class="mono">{{.CVEFeed.Status}}</span>{{with .CVEFeed.LastSyncedAt}}, updated {{.Format "2006-01-02 15:04 UTC"}}{{end}}) matched locally against each site's installed core, plugins, and themes.</p>
+    </div>
+    {{if $.Viewer.IsAdmin}}
+    <form method="post" action="/wordpress/cve/sync" class="inline">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <button class="btn btn-small btn-ghost" type="submit">Sync CVE Feed Now</button>
+    </form>
+    {{end}}
+  </div>
+
+  {{if .CVEDashboards}}
+  {{range .CVEDashboards}}
+  <section class="card stack-tight">
+    <div class="actions-spread">
+      <div>
+        <span class="strong">{{.Username}}</span>
+        <span class="muted small">· Schedule: <span class="mono">{{.Schedule}}</span></span>
+      </div>
+      <div class="actions">
+        <form method="post" action="{{$.Viewer.Base}}/wordpress/cve/schedule" class="actions-row">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <input type="hidden" name="account_id" value="{{.AccountID}}">
+          <select name="schedule" class="w-auto">
+            <option value="daily" {{if eq .Schedule "daily"}}selected{{end}}>Daily</option>
+            <option value="weekly" {{if eq .Schedule "weekly"}}selected{{end}}>Weekly</option>
+            <option value="off" {{if eq .Schedule "off"}}selected{{end}}>Off</option>
+          </select>
+          <button class="btn btn-small btn-ghost" type="submit">Save Schedule</button>
+        </form>
+        <form method="post" action="{{$.Viewer.Base}}/wordpress/cve/scan" class="inline">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <input type="hidden" name="account_id" value="{{.AccountID}}">
+          <button class="btn btn-small btn-primary" type="submit">Scan CVEs Now</button>
+        </form>
+      </div>
+    </div>
+
+    {{if .Findings}}
+    <table class="table compact">
+      <thead><tr><th>Site / Docroot</th><th>Component</th><th>Installed</th><th>Fixed In</th><th>CVE / Advisory</th><th>Severity</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {{range .Findings}}
+        <tr>
+          <td><div class="strong">{{if .DomainName}}{{.DomainName}}{{else}}{{.Docroot}}{{end}}</div><div class="muted small">~/{{.Docroot}}</div></td>
+          <td><span class="tag">{{.SoftwareKind}}</span> {{if .SoftwareName}}{{.SoftwareName}}{{else}}{{.Slug}}{{end}} <span class="muted small mono">({{.Slug}})</span></td>
+          <td class="mono small">{{.InstalledVersion}}</td>
+          <td class="mono small">{{if .FixedIn}}{{.FixedIn}}{{else}}<span class="muted">—</span>{{end}}</td>
+          <td class="small">{{if .CVEID}}<span class="mono strong">{{.CVEID}}</span> · {{end}}{{if .ReferenceURL}}<a href="{{.ReferenceURL}}" target="_blank" rel="noopener">{{trunc .Title 85}}</a>{{else}}{{trunc .Title 85}}{{end}}</td>
+          <td><span class="badge {{if or (eq .Severity "critical") (eq .Severity "high")}}badge-offline{{else if eq .Severity "medium"}}badge-enrolling{{else}}badge-ready{{end}}">{{.Severity}}{{if gt .CVSSScore 0.0}} ({{printf "%.1f" .CVSSScore}}){{end}}</span></td>
+          <td><span class="badge {{if eq .Status "open"}}badge-offline{{else if eq .Status "fixed"}}badge-ready{{else}}{{end}}">{{.Status}}</span></td>
+          <td>
+            {{if eq .Status "open"}}
+            <form method="post" action="{{$.Viewer.Base}}/wordpress/cve/findings/{{.ID}}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <input type="hidden" name="account_id" value="{{.AccountID}}">
+              <input type="hidden" name="status" value="ignored">
+              <button class="btn btn-small btn-ghost" type="submit">Ignore</button>
+            </form>
+            {{else if eq .Status "ignored"}}
+            <form method="post" action="{{$.Viewer.Base}}/wordpress/cve/findings/{{.ID}}" class="inline">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <input type="hidden" name="account_id" value="{{.AccountID}}">
+              <input type="hidden" name="status" value="open">
+              <button class="btn btn-small btn-ghost" type="submit">Reopen</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else if .Scans}}
+    <p class="muted small">Latest scan: {{(index .Scans 0).Summary}} No open vulnerabilities detected.</p>
+    {{else}}
+    <p class="muted small">No CVE scans recorded yet for this account. Click <strong>Scan CVEs Now</strong> or wait for the scheduled daily scan.</p>
+    {{end}}
+  </section>
+  {{end}}
+  {{else}}
+  <p class="muted small">Create a PHP site first to run WordPress CVE scans.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

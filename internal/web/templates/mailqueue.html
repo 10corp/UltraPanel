@@ -1,0 +1,111 @@
+{{define "content"}}
+{{with .Data}}
+{{if .IsAdminQueue}}
+<div class="grid-main-side">
+  <section class="card stack">
+    <div class="actions-spread">
+      <h2>Postfix Mail Queue</h2>
+      <div class="actions-row">
+        {{if .Nodes}}
+        <form method="get" action="/mail/queue" class="actions-row">
+          <select name="node" class="w-auto">
+            {{range .Nodes}}<option value="{{.ID}}" {{if eq .ID $.Data.NodeID}}selected{{end}}>{{.Hostname}}</option>{{end}}
+          </select>
+          <button class="btn btn-small btn-ghost" type="submit">Switch node</button>
+        </form>
+        {{end}}
+        {{if .NodeID}}
+        <form method="post" action="/mail/queue/action">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <input type="hidden" name="node" value="{{.NodeID}}">
+          <input type="hidden" name="queue_action" value="flush">
+          <button class="btn btn-small btn-primary" type="submit">Flush All</button>
+        </form>
+        {{end}}
+      </div>
+    </div>
+
+    {{if .Queue}}
+    <table class="table compact">
+      <thead><tr><th>Queue ID</th><th>Queue</th><th>Sender</th><th>Recipients</th><th>Reason</th><th>Actions</th></tr></thead>
+      <tbody>
+      {{range .Queue}}
+        <tr>
+          <td class="mono small">{{.QueueId}}</td>
+          <td><span class="tag">{{.QueueName}}</span></td>
+          <td class="mono small">{{.Sender}}</td>
+          <td class="mono small wrap">{{join .Recipients ", "}}</td>
+          <td class="small wrap">{{.Reason}}</td>
+          <td class="actions">
+            <form method="post" action="/mail/queue/action">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <input type="hidden" name="node" value="{{$.Data.NodeID}}">
+              <input type="hidden" name="queue_id" value="{{.QueueId}}">
+              <button class="btn btn-small btn-ghost" name="queue_action" value="retry" type="submit">Retry</button>
+              <button class="btn btn-small btn-danger" name="queue_action" value="delete" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">The Postfix queue on the selected mail node is empty.</p>
+    {{end}}
+  </section>
+
+  <section class="card stack">
+    <h2>Bulk Queue Actions</h2>
+    {{if .NodeID}}
+    <form method="post" action="/mail/queue/action" hx-confirm="Delete EVERY queued message on this node?">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <input type="hidden" name="node" value="{{.NodeID}}">
+      <input type="hidden" name="queue_action" value="delete-all">
+      <button class="btn btn-danger" type="submit">Purge All Queued Mail</button>
+    </form>
+    {{else}}
+    <p class="muted">No ready mail node available.</p>
+    {{end}}
+  </section>
+</div>
+{{else}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{$.Viewer.Base}}/mail">Mail</a> / <a href="{{.BackURL}}">{{.Domain.Name}}</a> / Track Delivery</p>
+  <a class="btn btn-ghost btn-small" href="{{.BackURL}}">Back to domain</a>
+</div>
+
+<section class="card stack">
+  <form method="get" action="{{.URL}}" class="actions-row">
+    <select name="status" class="w-auto">
+      <option value="">All delivery states</option>
+      <option value="delivered" {{if eq .Status "delivered"}}selected{{end}}>Delivered</option>
+      <option value="deferred" {{if eq .Status "deferred"}}selected{{end}}>Deferred (retrying)</option>
+      <option value="bounced" {{if eq .Status "bounced"}}selected{{end}}>Bounced</option>
+      <option value="rejected" {{if eq .Status "rejected"}}selected{{end}}>Rejected</option>
+    </select>
+    <button class="btn btn-small btn-primary" type="submit">Filter</button>
+  </form>
+
+  {{if .Events}}
+  <table class="table compact">
+    <thead><tr><th>Time</th><th>Dir</th><th>Sender</th><th>Recipient</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>
+    {{range .Events}}
+      <tr>
+        <td class="mono small">{{.Timestamp}}</td>
+        <td><span class="tag">{{.Direction}}</span></td>
+        <td class="mono small">{{.Sender}}</td>
+        <td class="mono small">{{.Recipient}}</td>
+        <td><span class="badge {{if eq .Status "delivered"}}badge-ready{{else if eq .Status "deferred"}}badge-enrolling{{else}}badge-offline{{end}}">{{.Status}}</span></td>
+        <td class="small wrap">{{trunc .Detail 120}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No recent delivery tracking records matched for {{.Domain.Name}}.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

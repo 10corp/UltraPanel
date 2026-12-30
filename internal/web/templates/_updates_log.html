@@ -1,0 +1,17 @@
+{{define "updates_log"}}
+<div id="update-log-panel" class="stack-tight" hx-get="/server/updates/logs" hx-swap="outerHTML"{{if .UpdateRunning}} hx-trigger="every 2s"{{end}}>
+  <div class="actions-spread">
+    <span class="small muted">Status:
+      {{if .UpdateRunning}}
+      <span class="badge badge-enrolling">Update running...</span>
+      {{else if .LastResult}}
+      <span class="badge badge-ready">{{.LastResult}}</span>
+      {{else}}
+      <span class="badge badge-ready">Idle</span>
+      {{end}}
+    </span>
+    <a class="btn btn-small btn-ghost" href="/server/updates">Refresh</a>
+  </div>
+  <pre class="code">{{if .LogTail}}{{.LogTail}}{{else}}No update log entries yet (/var/log/ultrapanel/update.log).{{end}}</pre>
+</div>
+{{end}}

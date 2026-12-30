@@ -1,0 +1,21 @@
+    <h4><?php $this->_('Ultrapanel.tab_client_actions.heading_sso'); ?></h4>
+    <div class="mb-3">
+        <?php $this->Form->create(); ?>
+        <?php $this->Form->fieldHidden('ultrapanel_login', '1'); ?>
+        <button class="btn btn-primary" type="submit"><?php $this->_('Ultrapanel.tab_client_actions.login_btn'); ?></button>
+        <?php $this->Form->end(); ?>
+        <?php if (!empty($login_url)) { ?>
+        <div class="alert alert-info mt-2">
+            <a href="<?php echo $this->Html->safe($login_url); ?>" target="_blank" rel="noopener noreferrer"><?php $this->_('Ultrapanel.tab_client_actions.login_btn'); ?></a>
+        </div>
+        <?php } ?>
+    </div>
+
+    <h4><?php $this->_('Ultrapanel.tab_client_actions.heading_password'); ?></h4>
+    <?php $this->Form->create(); ?>
+    <div class="form-group">
+        <?php $this->Form->label($this->_('Ultrapanel.tab_client_actions.field_password', true), 'ultrapanel_password'); ?>
+        <?php $this->Form->fieldPassword('ultrapanel_password', ['id' => 'ultrapanel_password', 'class' => 'form-control']); ?>
+    </div>
+    <button class="btn btn-default" type="submit"><?php $this->_('Ultrapanel.tab_client_actions.field_submit'); ?></button>
+    <?php $this->Form->end(); ?>

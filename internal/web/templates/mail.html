@@ -1,0 +1,185 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card">
+      <h2>Mail domains</h2>
+      {{if .Domains}}
+      <table class="table">
+        <thead><tr><th>Domain</th>{{if not $.Viewer.Account}}<th>Account</th>{{end}}<th>Mailboxes</th><th>Aliases</th><th>Setup</th></tr></thead>
+        <tbody>
+        {{range .Domains}}
+          <tr>
+            <td><a class="strong" href="{{$.Viewer.Base}}/mail/{{.ID}}">{{.Name}}</a></td>
+            {{if not $.Viewer.Account}}<td>{{.Username}}</td>{{end}}
+            <td>{{.Mailboxes}}</td>
+            <td>{{.Aliases}}</td>
+            <td>
+              <span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span>
+              {{with .Problem}}<div class="muted small cert-error">{{trunc . 90}}</div>{{end}}
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No mail domains yet.</p>
+      {{end}}
+    </section>
+
+    <section class="card stack" aria-labelledby="h-quarantine">
+      <div class="bar">
+        <h2 id="h-quarantine">Outbound Spam &amp; Rate-Limit Quarantine</h2>
+        {{if $.Viewer.IsAdmin}}
+        <form method="post" action="/mail/scan-abuse">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <button class="btn btn-small" type="submit">Scan Outbound Abuse</button>
+        </form>
+        {{end}}
+      </div>
+      <p class="muted small">Postfix tags submission (<code>465/587</code>) and local <code>pickup</code> with <code>Settings-ID: ultrapanel_outbound</code> for strict Rspamd (Bayes, Fuzzy, Neural, URL-RBL, ClamAV) + Valkey rate-limiting.</p>
+      {{if .Quarantines}}
+      <div class="table-wrap">
+        <table class="table compact">
+          <thead><tr><th>Sender</th><th>Reason</th><th>Score</th><th>Held</th><th>Status</th>{{if $.Viewer.IsAdmin}}<th></th>{{end}}</tr></thead>
+          <tbody>
+          {{range .Quarantines}}
+            <tr>
+              <td class="mono small">{{.Sender}}</td>
+              <td class="small">{{.Reason}}{{with .SampleSubject}}<div class="muted small">Subject: {{.}}</div>{{end}}</td>
+              <td class="small">{{printf "%.1f" .Score}}</td>
+              <td class="small">{{len .HeldQueueIDs}}</td>
+              <td><span class="badge {{if eq .Status "released"}}badge-ready{{else}}badge-offline{{end}}">{{.Status}}</span></td>
+              {{if $.Viewer.IsAdmin}}
+              <td class="right">
+                {{if eq .Status "quarantined"}}
+                <form method="post" action="/mail/quarantine/{{.ID}}/release" class="row" hx-confirm="Release quarantine for {{.Sender}}?">
+                  <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                  <button class="btn btn-small btn-primary" type="submit">Release</button>
+                </form>
+                {{end}}
+              </td>
+              {{end}}
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="muted small">No senders currently quarantined for outbound spam or rate-limit violations.</p>
+      {{end}}
+    </section>
+
+    {{if not $.Viewer.Account}}
+    <section class="card stack" aria-labelledby="h-incidents">
+      <div class="bar">
+        <h2 id="h-incidents">Outbound Guard Docroot Scans (<code>php_uid</code> Incidents)</h2>
+        {{if not $.Viewer.RecentSignIn}}<span class="badge badge-pending">Recent sign-in required for actions</span>{{end}}
+      </div>
+      <p class="muted small">Targeted low-priority ClamAV + YARA webshell scans auto-triggered on tenant document roots when PHP mail spikes occur.</p>
+      {{if .Incidents}}
+      <div class="stack">
+        {{range .Incidents}}
+        {{$inc := .}}
+        <details class="card stack" {{if gt .InfectedCount 0}}open{{end}}>
+          <summary class="bar">
+            <span>
+              <strong class="mono small">{{.Sender}}</strong>
+              <span class="muted small">({{.AccountUsername}} · UID {{.UnixUID}})</span>
+              <span class="badge {{if eq .ScanStatus "clean"}}badge-ready{{else if or (eq .ScanStatus "infected") (eq .ScanStatus "failed")}}badge-offline{{else if eq .ScanStatus "running"}}badge-enrolling{{else}}badge-pending{{end}}">{{.ScanStatus}}</span>
+              {{if gt .InfectedCount 0}}<span class="badge badge-offline">{{.InfectedCount}} finding(s)</span>{{end}}
+            </span>
+            <span class="muted small">{{.ScannedFiles}} file(s) · {{if .ScanCompletedAt}}{{ago .ScanCompletedAt}}{{else}}{{ago .ScanStartedAt}}{{end}}</span>
+          </summary>
+          <div class="stack">
+            <div class="bar">
+              <div class="small muted">{{.ScanSummary}}</div>
+              <form method="post" action="{{$.Viewer.Base}}/mail/incidents/{{$inc.ID}}/rescan">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small" type="submit">Re-scan</button>
+              </form>
+            </div>
+            {{if .Findings}}
+            <div class="table-wrap">
+              <table class="table compact">
+                <thead><tr><th>Relative Path</th><th>Engine</th><th>Rule</th><th>Modified</th><th>SHA-256</th><th>Action</th></tr></thead>
+                <tbody>
+                {{range .Findings}}
+                  <tr>
+                    <td><code class="small">{{.RelPath}}</code></td>
+                    <td class="small"><span class="badge badge-draining">{{.Engine}}</span></td>
+                    <td class="mono small">{{.RuleName}}</td>
+                    <td class="small">{{with .FileMtime}}{{date .}}{{else}}—{{end}}</td>
+                    <td class="mono small" title="{{.SHA256}}">{{trunc .SHA256 16}}</td>
+                    <td>
+                      {{if .QuarantinedPath}}
+                        <span class="badge badge-ready" title="{{.QuarantinedPath}}">Quarantined</span>
+                      {{else}}
+                        <form method="post" action="{{$.Viewer.Base}}/mail/incidents/{{$inc.ID}}/findings/{{.ID}}/quarantine" hx-confirm="Quarantine {{.RelPath}} into the root vault?">
+                          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                          <button class="btn btn-small btn-primary" type="submit">Quarantine</button>
+                        </form>
+                      {{end}}
+                    </td>
+                  </tr>
+                {{end}}
+                </tbody>
+              </table>
+            </div>
+            {{else}}
+            <p class="muted small">No matching malicious scripts detected in tenant document root.</p>
+            {{end}}
+          </div>
+        </details>
+        {{end}}
+      </div>
+      {{else}}
+      <p class="muted small">No <code>php_uid</code> outbound mail incidents recorded.</p>
+      {{end}}
+    </section>
+    {{end}}
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <h2>Turn on mail</h2>
+      {{if .Free}}
+      <form method="post" action="{{$.Viewer.Base}}/mail" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Site
+          <select name="domain" required>
+            {{range .Free}}<option value="{{.ID}}">{{.Name}}{{if not $.Viewer.Account}} ({{.Username}}){{end}}</option>{{end}}
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">Turn on mail</button>
+        <p class="muted small">If the domain's DNS is hosted here, its MX, SPF, DKIM and DMARC records are added for you. Otherwise the domain's page lists them.</p>
+      </form>
+      {{else}}
+      <p class="muted">Every site already has mail. Add a <a href="{{$.Viewer.Base}}/sites">site</a> first.</p>
+      {{end}}
+    </section>
+
+    {{if $.Viewer.IsAdmin}}
+    <section class="card stack" aria-labelledby="h-mailsec">
+      <h2 id="h-mailsec">Webmail SSO &amp; Outbound Policy</h2>
+      <form method="post" action="/mail/security" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Default Webmail SSO Client
+          <select name="default_webmail_client">
+            <option value="roundcube" {{if eq .SecuritySettings.DefaultWebmailClient "roundcube"}}selected{{end}}>Roundcube (Default · Podman rootless)</option>
+            <option value="snappymail" {{if eq .SecuritySettings.DefaultWebmailClient "snappymail"}}selected{{end}}>SnappyMail (Modern Lightweight · Podman rootless)</option>
+          </select>
+        </label>
+        <label>Outbound Auto-Quarantine Score
+          <input name="outbound_quarantine_score" type="number" step="0.5" min="2" max="50" value="{{printf "%.1f" .SecuritySettings.OutboundQuarantineScore}}">
+        </label>
+        <label class="check"><input type="checkbox" name="outbound_ratelimit_quarantine" {{if .SecuritySettings.OutboundRatelimitQuarantine}}checked{{end}}> Auto-quarantine senders breaching Valkey hourly rate limits</label>
+        <button class="btn btn-primary" type="submit">Save Mail Security</button>
+      </form>
+      <p class="muted small">Dovecot <code>imap_sieve</code> trains Rspamd Spam/Ham automatically on IMAP moves (excluding <code>Trash</code>).</p>
+    </section>
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}

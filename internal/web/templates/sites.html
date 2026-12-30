@@ -1,0 +1,221 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <section class="card">
+    <h2>Sites &amp; Subdomains</h2>
+    {{if .Sites}}
+    <table class="table">
+      <thead><tr><th>Domain</th>{{if not $.Viewer.Account}}<th>Account</th>{{end}}<th>PHP</th><th>HTTPS</th><th>Cache</th><th>Firewall</th><th>Setup</th><th></th></tr></thead>
+      <tbody>
+      {{range .Sites}}
+        <tr>
+          <td>
+            <div class="strong">{{.Name}}
+              {{if eq .Kind "subdomain"}}<span class="badge">subdomain</span>{{end}}
+              {{if .Suspended}}<span class="badge badge-offline" {{with .SuspendedReason}}title="{{.}}"{{end}}>suspended{{if eq .SuspendedBy "provider"}} · provider{{else if eq .SuspendedBy "reseller"}} · reseller{{end}}</span>{{end}}
+            </div>
+            <div class="muted small">{{if .Aliases}}{{join .Aliases ", "}} · {{end}}{{if .UID}}<span class="tag mono">t{{.UID}}</span> · {{end}}~/{{.Docroot}}</div>
+            <div class="small">{{if eq .WebServer "nginx"}}Nginx{{else}}Apache{{end}}{{if .OwnWebServer}} (site){{end}} · <a href="{{$.Viewer.Base}}/sites/{{.ID}}/rules" aria-label="Nginx rules of {{.Name}}">{{if .HasRules}}own rules{{else}}rules{{end}}</a> · <a href="{{$.Viewer.Base}}/sites/{{.ID}}/ssl" aria-label="SSL and WAF for {{.Name}}">SSL &amp; WAF</a> · <a href="{{$.Viewer.Base}}/sites/{{.ID}}/logs" aria-label="Logs for {{.Name}}">Logs</a> · {{if $.Viewer.Account}}<a href="/my/files?site={{.ID}}">Files</a> · <a href="/my/terminal?site={{.ID}}">Terminal</a>{{else}}<a href="{{$.Viewer.Base}}/accounts/{{.AccountID}}/files?site={{.ID}}">Files</a> · <a href="{{$.Viewer.Base}}/accounts/{{.AccountID}}/terminal?site={{.ID}}">Terminal</a>{{end}}</div>
+            <div class="muted small">DNS: {{if .DNSProviderName}}{{.DNSProviderName}}{{else}}Built-in Local PowerDNS{{end}}{{if .DNSZoneID}} (<a href="{{$.Viewer.Base}}/dns/{{.DNSZoneID}}">zone</a>){{end}}</div>
+            <details>
+              <summary class="small" aria-label="Rename domain {{.Name}}">Rename domain</summary>
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/rename" class="stack-tight"
+                    hx-confirm="Rename {{.Name}}? Web configs and SSL will update to the new hostname.">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <label class="small">New domain name
+                  <input name="domain" required maxlength="253" value="{{.Name}}" placeholder="newdomain.com">
+                </label>
+                <button class="btn btn-small btn-ghost" type="submit">Rename site</button>
+              </form>
+            </details>
+            <details>
+              <summary class="small" aria-label="Change the DNS provider of {{.Name}}">DNS Provider</summary>
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/dns-provider" class="stack">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <label>DNS Provider
+                  <select name="provider_choice">
+                    <option value="inherit" {{if or (eq .DNSProviderMode "") (eq .DNSProviderMode "inherit")}}selected{{end}}>Inherit Default</option>
+                    <option value="local" {{if eq .DNSProviderMode "local"}}selected{{end}}>Built-in Local PowerDNS</option>
+                    {{range $.Data.DNSProfiles}}
+                    <option value="profile:{{.ID}}">{{.DisplayName}} ({{.Provider}})</option>
+                    {{end}}
+                  </select>
+                </label>
+                <div class="row">
+                  <button class="btn btn-small btn-ghost" type="submit">Save</button>
+                  <a class="small muted" href="{{$.Viewer.Base}}/dns/providers">Manage Providers</a>
+                </div>
+              </form>
+            </details>
+            {{if not $.Data.LockedWebServer}}
+            <details>
+              <summary class="small" aria-label="Change the web server of {{.Name}}">Origin</summary>
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/webserver" class="stack">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <label>Origin server
+                  <select name="server">
+                    <option value="" {{if eq .OwnWebServer ""}}selected{{end}}>Account default</option>
+                    <option value="nginx" {{if eq .OwnWebServer "nginx"}}selected{{end}}>Nginx (fast static/PHP)</option>
+                    <option value="apache" {{if eq .OwnWebServer "apache"}}selected{{end}}>Apache (.htaccess)</option>
+                  </select>
+                </label>
+                <button class="btn btn-small btn-ghost" type="submit">Save</button>
+              </form>
+            </details>
+            {{end}}
+            {{with .Problem}}<div class="small err-text wrap">{{.}}</div>{{end}}
+          </td>
+          {{if not $.Viewer.Account}}<td><div><a href="{{$.Viewer.Base}}/accounts/{{.AccountID}}/web" aria-label="Web server of {{.Username}}">{{.Username}}</a></div><div class="muted small">{{.Node}}</div></td>{{end}}
+          <td>{{if .PHPVersion}}{{.PHPVersion}}{{else}}<span class="muted">static</span>{{end}}</td>
+          <td>
+            {{if eq .CertStatus "issued"}}<span class="badge badge-ready">valid</span>
+              {{with .CertNotAfter}}<div class="muted small">until {{.Format "2006-01-02"}}</div>{{end}}
+            {{else if eq .CertStatus "failed"}}<span class="badge badge-offline" title="{{.CertError}}">failed</span>
+            {{else}}<span class="badge badge-enrolling" {{with .CertError}}title="{{.}}"{{end}}>pending</span>{{end}}
+            {{if and .CertError (ne .CertStatus "issued")}}<div class="muted small cert-error">{{trunc .CertError 90}}</div>{{end}}
+          </td>
+          <td>
+            {{if and .Vinyl .CacheProblem}}<span class="badge badge-offline">not used</span>
+              <div class="muted small">{{.CacheProblem}}</div>
+            {{else if .Vinyl}}<span class="badge badge-ready">on</span>
+            {{else}}<span class="muted">off</span>{{end}}
+            {{if or .Vinyl (not $.Viewer.Account) ($.Viewer.Account.Has "vinyl")}}
+            <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/cache">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              {{if .Vinyl}}
+              <button class="btn btn-small btn-ghost" type="submit" name="action" value="clear" aria-label="Clear the cache of {{.Name}}">Clear</button>
+              <button class="btn btn-small btn-ghost" type="submit" name="action" value="off" aria-label="Turn off the cache of {{.Name}}">Turn off</button>
+              {{else}}
+              <button class="btn btn-small btn-ghost" type="submit" name="action" value="on" aria-label="Turn on the cache of {{.Name}}">Turn on</button>
+              {{end}}
+            </form>
+            {{end}}
+          </td>
+          <td>
+            {{if and (ne .WAF "off") .WAFProblem}}<span class="badge badge-offline">not used</span>
+              <div class="muted small">{{.WAFProblem}}</div>
+            {{else if eq .WAF "on"}}<span class="badge badge-ready">on</span>
+            {{else if eq .WAF "detect"}}<span class="badge badge-enrolling">log only</span>
+            {{else}}<span class="muted">off</span>{{end}}
+            {{if or (not $.Viewer.Account) ($.Viewer.Account.Has "waf")}}
+            <details>
+              <summary class="small" aria-label="Change the firewall of {{.Name}}">Change</summary>
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/firewall" class="stack">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <label>Mode
+                  <select name="mode">
+                    <option value="off" {{if eq .WAF "off"}}selected{{end}}>Off</option>
+                    <option value="detect" {{if eq .WAF "detect"}}selected{{end}}>Log only</option>
+                    <option value="on" {{if eq .WAF "on"}}selected{{end}}>Block attacks</option>
+                  </select>
+                </label>
+                <label>Rules to leave out <input name="except" maxlength="400" inputmode="numeric" placeholder="942100, 911100" value="{{range $i, $id := .WAFExceptions}}{{if $i}}, {{end}}{{$id}}{{end}}"></label>
+                <button class="btn btn-small btn-ghost" type="submit">Save</button>
+              </form>
+            </details>
+            {{end}}
+          </td>
+          <td><span class="badge {{if ge .Observed .Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Desired .Observed}}</span></td>
+          <td>
+            <div class="actions">
+              {{if .Suspended}}
+                {{if or (eq $.Viewer.Base "") (and (eq $.Viewer.Base "/r") (ne .SuspendedBy "provider") (ne .SuspendedBy "")) (and (eq $.Viewer.Base "/my") (eq .SuspendedBy "customer"))}}
+                <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/unsuspend" class="inline">
+                  <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                  <button class="btn btn-small btn-primary" type="submit">Unsuspend</button>
+                </form>
+                {{else}}
+                <span class="muted small">Provider locked</span>
+                {{end}}
+              {{else}}
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/suspend" class="inline" hx-confirm="Suspend site {{.Name}}? Other sites on this account keep running.">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-ghost" type="submit">Suspend</button>
+              </form>
+              {{end}}
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.ID}}/delete" hx-confirm="Remove {{.Name}}? Files in the home folder are kept." class="inline">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Remove</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    <p class="muted small">The cache (Vinyl Cache) keeps pages for visitors who aren't signed in. Sites on Apache read <code>.htaccess</code> live; sites on Nginx support isolated Nginx rules.</p>
+    <p class="muted small">The firewall (Coraza WAF) checks requests with the OWASP Core Rule Set at the Caddy edge for both Nginx and Apache sites.</p>
+    {{else}}
+    <p class="muted">No sites yet.</p>
+    {{end}}
+  </section>
+
+  <div class="stack">
+  <section class="card">
+    <h2>Add a site</h2>
+    {{if or .Accounts $.Viewer.Account}}
+    <form method="post" action="{{$.Viewer.Base}}/sites" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      {{if not $.Viewer.Account}}
+      <label>Account
+        <select name="account" required>
+          {{range .Accounts}}<option value="{{.ID}}" {{if eq .ID (index $.Data.Form "account")}}selected{{end}}>{{.Username}} ({{.Node}})</option>{{end}}
+        </select>
+      </label>
+      {{end}}
+      <label>Domain <input name="domain" required maxlength="253" placeholder="example.com" value="{{index .Form "domain"}}"></label>
+      <label class="check"><input type="checkbox" name="www" {{if eq (index .Form "www") "on"}}checked{{end}}> Also serve www.</label>
+      <label>PHP
+        <select name="php">
+          {{range .PHP}}<option value="{{.}}" {{if eq . (index $.Data.Form "php")}}selected{{end}}>PHP {{.}}</option>{{end}}
+          <option value="" {{if eq "" (index $.Data.Form "php")}}selected{{end}}>Static files only</option>
+        </select>
+      </label>
+      <label>Document root <span class="muted small">(optional)</span>
+        <input name="docroot" maxlength="255" placeholder="public_html" value="{{index .Form "docroot"}}">
+      </label>
+      <label class="check"><input type="checkbox" name="hsts" {{if eq (index .Form "hsts") "on"}}checked{{end}}> Send HSTS (browsers then insist on HTTPS)</label>
+      <button class="btn btn-primary" type="submit">Add site</button>
+      <p class="muted small">HTTPS: a Let's Encrypt certificate is requested once the domain's DNS points to the server.</p>
+    </form>
+    {{else}}
+    <p class="muted">Create an <a href="{{$.Viewer.Base}}/accounts">account</a> first.</p>
+    {{end}}
+  </section>
+
+  {{if .Sites}}
+  <section class="card">
+    <h2>Add a subdomain</h2>
+    <p class="muted small">Subdomains count against the plan's subdomain limit and run with their own docroot and PHP version.</p>
+    <form method="post" action="{{$.Viewer.Base}}/sites/subdomains" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      {{if not $.Viewer.Account}}
+      <label>Account
+        <select name="account" required>
+          {{range .Accounts}}<option value="{{.ID}}" {{if eq .ID (index $.Data.Form "sub_account")}}selected{{end}}>{{.Username}} ({{.Node}})</option>{{end}}
+        </select>
+      </label>
+      {{end}}
+      <label>Prefix <input name="prefix" required maxlength="63" placeholder="blog or staging" value="{{index .Form "prefix"}}"></label>
+      <label>Parent domain
+        <select name="parent_site" required>
+          {{range .Sites}}{{if ne .Kind "subdomain"}}<option value="{{.ID}}" {{if eq .ID (index $.Data.Form "parent_site")}}selected{{end}}>{{.Name}}{{if not $.Viewer.Account}} ({{.Username}}){{end}}</option>{{end}}{{end}}
+        </select>
+      </label>
+      <label>PHP
+        <select name="php">
+          {{range .PHP}}<option value="{{.}}" {{if eq . (index $.Data.Form "php")}}selected{{end}}>PHP {{.}}</option>{{end}}
+          <option value="" {{if eq "" (index $.Data.Form "php")}}selected{{end}}>Static files only</option>
+        </select>
+      </label>
+      <label>Document root <span class="muted small">(optional)</span>
+        <input name="docroot" maxlength="255" placeholder="subdomains/blog.example.com/public" value="{{index .Form "sub_docroot"}}">
+      </label>
+      <button class="btn" type="submit">Add subdomain</button>
+    </form>
+  </section>
+  {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}

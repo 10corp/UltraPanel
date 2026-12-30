@@ -1,0 +1,285 @@
+{{define "content"}}
+{{with .Data}}
+{{$uid := .TargetUID}}{{if not $uid}}{{$uid = .A.UID}}{{end}}
+{{$sid := .SiteID}}
+{{if not .Writable}}
+<div class="alert alert-warn" role="status">
+  Read-only view: this account is {{.A.Status}}, so files cannot be uploaded or edited right now.
+</div>
+{{end}}
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <div class="actions-spread">
+        <div class="small">
+          {{if .SiteName}}<span class="tag">{{.SiteName}}</span> {{end}}
+          <a href="{{.BaseURL}}{{if $sid}}?site={{urlquery $sid}}{{end}}" class="strong">/home/t{{$uid}}</a>
+          {{range .Crumbs}} / <a href="{{$.Data.BaseURL}}?path={{urlquery .Path}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">{{.Name}}</a>{{end}}
+        </div>
+        <div class="actions-row">
+          {{if gt (len .Sites) 1}}
+          <form method="get" action="{{.BaseURL}}" class="actions-row">
+            <select name="site" aria-label="Select website container">
+              {{range .Sites}}<option value="{{.ID}}" {{if eq .ID $.Data.SiteID}}selected{{end}}>{{.Name}} (t{{.UID}})</option>{{end}}
+            </select>
+            <button class="btn btn-ghost btn-small" type="submit">Switch site</button>
+          </form>
+          {{end}}
+          {{if .HasParent}}<a class="btn btn-ghost btn-small" href="{{.BaseURL}}?path={{urlquery .ParentDir}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Up one level</a>{{end}}
+          {{if $.Viewer.Account}}<a class="btn btn-ghost btn-small" href="/my">Back to overview</a>
+          {{else}}<a class="btn btn-ghost btn-small" href="{{$.Viewer.Base}}/accounts/{{.A.ID}}">Back to {{.A.Username}}</a>{{end}}
+        </div>
+      </div>
+
+      {{if and .Writable .Clip}}
+      <div class="clipboard-bar small">
+        <div>
+          <span class="strong">Clipboard ({{.Clip.Op}}):</span>
+          <span class="mono">{{join .Clip.Paths ", "}}</span>
+        </div>
+        <div class="actions-row">
+          <form method="post" action="{{.BaseURL}}/paste" class="actions-row">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+            <input type="hidden" name="dir" value="{{.Dir}}">
+            <input name="dest_dir" value="{{.Dir}}" aria-label="Paste destination folder" placeholder=". or public_html">
+            <button class="btn btn-small btn-primary" type="submit">{{if eq .Clip.Op "cut"}}Move here{{else}}Paste here{{end}}</button>
+          </form>
+          <form method="post" action="{{.BaseURL}}/clipboard" class="inline">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+            <input type="hidden" name="dir" value="{{.Dir}}">
+            <input type="hidden" name="op" value="clear">
+            <button class="btn btn-small btn-ghost" type="submit">Clear</button>
+          </form>
+        </div>
+      </div>
+      {{end}}
+
+      {{if .Entries}}
+      <form method="post" action="{{.BaseURL}}/compress" id="compress-form" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+        <input type="hidden" name="dir" value="{{.Dir}}">
+        <table class="table compact">
+          <thead>
+            <tr>
+              {{if .Writable}}<th><input class="w-auto" type="checkbox" data-select-all aria-label="Select all entries"></th>{{end}}
+              <th>Name</th>
+              <th>Size</th>
+              <th>Permissions</th>
+              <th>Modified</th>
+              <th class="right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+          {{range .Entries}}
+            <tr>
+              {{if $.Data.Writable}}
+              <td><input class="w-auto" type="checkbox" name="selected" value="{{.Path}}" aria-label="Select {{.Name}}"></td>
+              {{end}}
+              <td class="wrap">
+                {{if .IsSymlink}}
+                  <span class="mono">{{.Name}}</span> <span class="badge">symlink{{with .Target}} → {{.}}{{end}}</span>
+                {{else if .IsDir}}
+                  <a class="strong" href="{{$.Data.BaseURL}}?path={{urlquery .Path}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">{{.Name}}/</a>
+                {{else}}
+                  <a class="mono" href="{{$.Data.BaseURL}}/view?path={{urlquery .Path}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">{{.Name}}</a>
+                {{end}}
+              </td>
+              <td class="muted">{{if .IsDir}}—{{else}}{{size .Size}}{{end}}</td>
+              <td class="mono muted">{{octal .Mode}}</td>
+              <td class="muted">{{if not .ModTime.IsZero}}{{short .ModTime}}{{else}}—{{end}}</td>
+              <td class="actions">
+                {{if and (not .IsDir) (not .IsSymlink)}}
+                  <a class="btn btn-ghost btn-small" href="{{$.Data.BaseURL}}/view?path={{urlquery .Path}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Edit</a>
+                  <a class="btn btn-ghost btn-small" href="{{$.Data.BaseURL}}/download?path={{urlquery .Path}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}" hx-boost="false">Download</a>
+                {{end}}
+                {{if $.Data.Writable}}
+                  <button class="btn btn-ghost btn-small" type="submit" form="copy-{{.Path}}">Copy</button>
+                  <button class="btn btn-ghost btn-small" type="submit" form="cut-{{.Path}}">Cut</button>
+                  <a class="btn btn-ghost btn-small" href="{{$.Data.BaseURL}}?path={{urlquery $.Data.Dir}}&amp;rename={{urlquery .Path}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Rename</a>
+                  <a class="btn btn-ghost btn-small" href="{{$.Data.BaseURL}}?path={{urlquery $.Data.Dir}}&amp;chmod={{urlquery .Path}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Permissions</a>
+                  {{if .IsArchive}}
+                  <button class="btn btn-ghost btn-small" type="submit" form="extract-{{.Path}}"
+                    hx-confirm="Extract {{.Name}} into the current folder? Existing files with the same name may be overwritten.">Extract</button>
+                  {{end}}
+                  <button class="btn btn-danger btn-small" type="submit" form="delete-{{.Path}}"
+                    hx-confirm="Delete {{.Name}}{{if .IsDir}} and everything inside it{{end}}?">Delete</button>
+                {{end}}
+              </td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+
+        {{if .Writable}}
+        <div class="filters">
+          <button class="btn btn-ghost btn-small" type="submit" formaction="{{.BaseURL}}/clipboard" name="op" value="copy">Copy selected</button>
+          <button class="btn btn-ghost btn-small" type="submit" formaction="{{.BaseURL}}/clipboard" name="op" value="cut">Cut selected</button>
+          <label>Archive selected items as
+            <input name="name" placeholder="site-archive" autocomplete="off">
+          </label>
+          <label>Format
+            <select name="format">
+              <option value="zip">.zip</option>
+              <option value="tar.gz">.tar.gz</option>
+            </select>
+          </label>
+          <button class="btn btn-ghost btn-small" type="submit">Compress selected</button>
+        </div>
+        {{end}}
+      </form>
+
+      {{if .Writable}}
+        {{range .Entries}}
+          <form id="copy-{{.Path}}" method="post" action="{{$.Data.BaseURL}}/clipboard">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            {{if $.Data.SiteID}}<input type="hidden" name="site" value="{{$.Data.SiteID}}">{{end}}
+            <input type="hidden" name="dir" value="{{$.Data.Dir}}">
+            <input type="hidden" name="op" value="copy">
+            <input type="hidden" name="path" value="{{.Path}}">
+          </form>
+          <form id="cut-{{.Path}}" method="post" action="{{$.Data.BaseURL}}/clipboard">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            {{if $.Data.SiteID}}<input type="hidden" name="site" value="{{$.Data.SiteID}}">{{end}}
+            <input type="hidden" name="dir" value="{{$.Data.Dir}}">
+            <input type="hidden" name="op" value="cut">
+            <input type="hidden" name="path" value="{{.Path}}">
+          </form>
+          {{if .IsArchive}}
+          <form id="extract-{{.Path}}" method="post" action="{{$.Data.BaseURL}}/extract">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            {{if $.Data.SiteID}}<input type="hidden" name="site" value="{{$.Data.SiteID}}">{{end}}
+            <input type="hidden" name="dir" value="{{$.Data.Dir}}">
+            <input type="hidden" name="path" value="{{.Path}}">
+          </form>
+          {{end}}
+          <form id="delete-{{.Path}}" method="post" action="{{$.Data.BaseURL}}/delete">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            {{if $.Data.SiteID}}<input type="hidden" name="site" value="{{$.Data.SiteID}}">{{end}}
+            <input type="hidden" name="dir" value="{{$.Data.Dir}}">
+            <input type="hidden" name="path" value="{{.Path}}">
+          </form>
+        {{end}}
+      {{end}}
+      {{else}}
+      <p class="muted">This directory is empty.</p>
+      {{end}}
+    </section>
+
+    {{if and .Writable .RenamePath}}
+    <section class="card stack">
+      <h2>Rename <code>{{.RenamePath}}</code></h2>
+      <form method="post" action="{{.BaseURL}}/rename" class="filters">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+        <input type="hidden" name="dir" value="{{.Dir}}">
+        <input type="hidden" name="old_path" value="{{.RenamePath}}">
+        <label>New name
+          <input name="new_name" required autocomplete="off">
+        </label>
+        <button class="btn btn-primary" type="submit">Rename</button>
+        <a class="btn btn-ghost" href="{{.BaseURL}}?path={{urlquery .Dir}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Cancel</a>
+      </form>
+    </section>
+    {{end}}
+
+    {{if and .Writable .ChmodPath}}
+    <section class="card stack" data-chmod-editor>
+      <h2>Permissions for <code>{{.ChmodPath}}</code></h2>
+      <form method="post" action="{{.BaseURL}}/chmod" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+        <input type="hidden" name="dir" value="{{.Dir}}">
+        <input type="hidden" name="path" value="{{.ChmodPath}}">
+        <div class="chmod-grid small">
+          <div class="chmod-col">
+            <strong>User (Owner)</strong>
+            <label class="check"><input type="checkbox" data-chmod-bit="400"> Read</label>
+            <label class="check"><input type="checkbox" data-chmod-bit="200"> Write</label>
+            <label class="check"><input type="checkbox" data-chmod-bit="100"> Execute</label>
+          </div>
+          <div class="chmod-col">
+            <strong>Group</strong>
+            <label class="check"><input type="checkbox" data-chmod-bit="040"> Read</label>
+            <label class="check"><input type="checkbox" data-chmod-bit="020"> Write</label>
+            <label class="check"><input type="checkbox" data-chmod-bit="010"> Execute</label>
+          </div>
+          <div class="chmod-col">
+            <strong>World (Public)</strong>
+            <label class="check"><input type="checkbox" data-chmod-bit="004"> Read</label>
+            <label class="check"><input type="checkbox" data-chmod-bit="002"> Write</label>
+            <label class="check"><input type="checkbox" data-chmod-bit="001"> Execute</label>
+          </div>
+        </div>
+        <label>Octal mode (0000–0777)
+          <input name="mode" data-chmod-input value="0644" pattern="0?[0-7]{3}" required autocomplete="off">
+        </label>
+        <label class="check"><input type="checkbox" name="recursive"> Apply recursively to subdirectories and files</label>
+        <div class="actions-row">
+          <button class="btn btn-primary" type="submit">Update permissions</button>
+          <a class="btn btn-ghost" href="{{.BaseURL}}?path={{urlquery .Dir}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Cancel</a>
+        </div>
+      </form>
+    </section>
+    {{end}}
+  </div>
+
+  {{if .Writable}}
+  <div class="stack">
+    <section class="card stack-tight">
+      <h2>Upload files (Drag &amp; Drop)</h2>
+      <form method="post" action="{{.BaseURL}}/upload{{if $sid}}?site={{urlquery $sid}}{{end}}" enctype="multipart/form-data" class="stack" data-upload-form>
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="dir" value="{{.Dir}}">
+        <div class="dropzone" data-dropzone>
+          <div class="small muted" data-drop-status>Drag &amp; drop files here, or click to select files (max 32 MiB).</div>
+          <input type="file" name="file" multiple required aria-label="Select files to upload">
+        </div>
+        <label class="check"><input type="checkbox" name="overwrite" checked> Overwrite existing files</label>
+        <button class="btn btn-primary" type="submit">Upload to {{if eq .Dir "."}}home{{else}}{{.Dir}}{{end}}</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>New file or folder</h2>
+      <form method="post" action="{{.BaseURL}}/create" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+        <input type="hidden" name="dir" value="{{.Dir}}">
+        <label>Name
+          <input name="name" placeholder="index.html or assets" required autocomplete="off">
+        </label>
+        <label>Type
+          <select name="kind">
+            <option value="file">Empty file</option>
+            <option value="dir">Folder</option>
+          </select>
+        </label>
+        <button class="btn" type="submit">Create</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Repair permissions</h2>
+      <p class="muted small">Resets folders to <code>0755</code> and files to <code>0644</code> inside <span class="mono">{{if eq .Dir "."}}/home/t{{$uid}}{{else}}{{.Dir}}{{end}}</span>.</p>
+      <form method="post" action="{{.BaseURL}}/repair" hx-confirm="Reset permissions for all folders (0755) and files (0644) under {{.Dir}}?">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+        <input type="hidden" name="dir" value="{{.Dir}}">
+        <button class="btn" type="submit">Repair permissions</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>SFTP access</h2>
+      <p class="muted small">For bulk uploads over SSH, connect with SFTP on port 22 as <code>t{{$uid}}</code> on <code>{{.A.Node}}</code> (chrooted to your site home folder).</p>
+      <a class="btn btn-ghost btn-small" href="{{if $.Viewer.Account}}/my/sftp{{else}}{{$.Viewer.Base}}/accounts/{{.A.ID}}/sftp{{end}}">Manage SSH keys &amp; SFTP</a>
+    </section>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{end}}

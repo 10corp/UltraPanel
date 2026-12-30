@@ -1,0 +1,86 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <section class="card">
+    <div class="card-head">
+      <h2>Server profile &amp; module capabilities</h2>
+      <span class="pill">{{.ProfileLabel}}</span>
+    </div>
+    <p class="muted small">Choose a server role preset or toggle individual capability modules. Disabled modules are removed from Admin, Reseller, and Customer sidebars and fail closed with HTTP 403 at the route layer. Core infrastructure stays active on every node.</p>
+
+    {{if not .Recent}}
+    <div class="banner banner-err">Recent sign-in required (within 15 minutes) to change server profile or module gates. Sign out and sign in again to unlock edits.</div>
+    {{end}}
+
+    <form method="post" action="/server/profile" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+
+      <fieldset class="stack-tight">
+        <legend>Server profile preset</legend>
+        {{range .Profiles}}
+        <label class="check">
+          <input type="radio" name="server_profile" value="{{.Key}}" {{if .Selected}}checked{{end}} {{if not $.Data.Recent}}disabled{{end}}>
+          <span><strong>{{.Label}}</strong> <span class="muted small">— {{.Summary}}</span></span>
+        </label>
+        {{end}}
+      </fieldset>
+
+      <div class="row">
+        <button class="btn" type="submit" name="action" value="preset" {{if not .Recent}}disabled{{end}}>Apply selected preset (reset overrides)</button>
+      </div>
+
+      <fieldset class="stack-tight">
+        <legend>Active capability modules</legend>
+        {{range .Modules}}
+        <label class="check">
+          {{if .Locked}}
+          <input type="checkbox" checked disabled>
+          <span><strong>{{.Label}}</strong> <span class="pill">Locked</span> <span class="muted small">— {{.Summary}}</span></span>
+          {{else}}
+          <input type="checkbox" name="mod_{{.Key}}" value="1" {{if .Enabled}}checked{{end}} {{if not $.Data.Recent}}disabled{{end}}>
+          <span><strong>{{.Label}}</strong>{{if .Overridden}} <span class="pill">Override</span>{{end}} <span class="muted small">— {{.Summary}}</span></span>
+          {{end}}
+        </label>
+        {{end}}
+      </fieldset>
+
+      <div class="row">
+        <button class="btn btn-primary" type="submit" name="action" value="custom" {{if not .Recent}}disabled{{end}}>Save profile &amp; module toggles</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Active module state</h2>
+    <p class="muted small">Effective runtime enforcement loaded from PostgreSQL at startup and hot-reloaded on save.</p>
+    <table class="table compact">
+      <thead><tr><th>Module</th><th>Preset default</th><th>Effective</th></tr></thead>
+      <tbody>
+      {{range .Modules}}
+        <tr>
+          <td><code>{{.Key}}</code><div class="muted small">{{.Label}}</div></td>
+          <td>{{if .PresetDefault}}<span class="badge badge-ready">on</span>{{else}}<span class="badge badge-offline">off</span>{{end}}</td>
+          <td>{{if .Enabled}}<span class="badge badge-ready">enabled</span>{{else}}<span class="badge badge-offline">disabled (403)</span>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card stack">
+    <h2>Platform Global &amp; CLI <code>php.ini</code> Defaults</h2>
+    <p class="muted small">Administrator server-wide PHP directives inherited underneath per-account and per-website overrides across all nodes.</p>
+    <form method="post" action="/server/php" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <label>Server Global Directives (Web + CLI, <code>key = value</code>)
+        <textarea name="platform_global_directives" class="code-box" rows="4" spellcheck="false" placeholder="date.timezone = UTC&#10;upload_max_filesize = 64M&#10;post_max_size = 65M" {{if not .Recent}}disabled{{end}}>{{.PlatformPHPGlobal}}</textarea>
+      </label>
+      <label>Server CLI-Only Directives (<code>php-cli.ini</code>, <code>key = value</code>)
+        <textarea name="platform_cli_directives" class="code-box" rows="3" spellcheck="false" placeholder="opcache.enable_cli = On&#10;max_execution_time = 0" {{if not .Recent}}disabled{{end}}>{{.PlatformPHPCLI}}</textarea>
+      </label>
+      <button class="btn btn-primary" type="submit" {{if not .Recent}}disabled{{end}}>Save Server php.ini Defaults</button>
+    </form>
+  </section>
+</div>
+{{end}}
+{{end}}

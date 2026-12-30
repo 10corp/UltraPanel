@@ -1,0 +1,85 @@
+{{define "content"}}
+{{with .Data}}
+<div class="stack">
+  <section class="card actions-spread">
+    <div>
+      <h2>System Monitor &amp; Self-Healing Watchdog</h2>
+      <p class="muted small">Continuously checks UltraPanel host services, system load, CPU, memory, root/tenant storage, and <code>/tmp</code> — repairs stopped services or stale <code>/tmp</code> buildup automatically, then alerts your phone.</p>
+    </div>
+    <div class="row">
+      {{if .Nodes}}
+      <form method="get" action="/monitor" class="row">
+        <label class="small">Server
+          <select name="node">
+            {{range .Nodes}}<option value="{{.ID}}" {{if eq .ID $.Data.SelectedNode}}selected{{end}}>{{.Hostname}} ({{.Status}})</option>{{end}}
+          </select>
+        </label>
+        <button class="btn btn-small btn-ghost" type="submit">View</button>
+      </form>
+      {{end}}
+      <a class="btn btn-small btn-ghost" href="/integrations">All Alert Channels ({{.AlertChannelsCount}})</a>
+    </div>
+  </section>
+
+  {{if not .Recent}}
+  <div class="banner banner-err">Recent sign-in required (within 15 minutes) to restart/stop services, save thresholds, or configure Pushover phone alerts.</div>
+  {{end}}
+
+  {{template "monitor_live" .}}
+
+  <div class="grid-2">
+    <section class="card stack">
+      <div class="actions-spread">
+        <h2>Phone Alerts (Pushover)</h2>
+        {{if .PushoverConfigured}}
+        <span class="badge badge-ready">Connected ({{.PushoverChannel}})</span>
+        {{else}}
+        <span class="badge badge-enrolling">Two values to set</span>
+        {{end}}
+      </div>
+      <p class="muted small">Add your Pushover <strong>User Key</strong> and <strong>API Token</strong> to receive instant phone notifications whenever Watchdog repairs a service, clears <code>/tmp</code>, or detects high load.</p>
+      <form method="post" action="/monitor/pushover" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="node" value="{{.SelectedNode}}">
+        <label>Pushover User Key <input name="pushover_user" required autocomplete="off" placeholder="uQiRzpo4DXghDmr9QzzfQu27cmVRsG"></label>
+        <label>Pushover API Token <input name="pushover_token" type="password" required autocomplete="new-password" placeholder="azGDORePK8gMaC0QOYAMyEEuzJnyUi"></label>
+        <label class="check"><input type="checkbox" name="send_test" checked> Send instant test alert to phone after saving</label>
+        <button class="btn btn-primary" type="submit" {{if not .Recent}}disabled{{end}}>Save Pushover Keys</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Watchdog &amp; Auto-Repair Policy</h2>
+      <form method="post" action="/monitor/policy" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="node" value="{{.SelectedNode}}">
+        <div class="row">
+          <label class="check"><input type="checkbox" name="enabled" {{if .Policy.Enabled}}checked{{end}}> Watchdog Enabled</label>
+          <label class="check"><input type="checkbox" name="auto_repair" {{if .Policy.AutoRepair}}checked{{end}}> Auto-Repair Stopped Services &amp; /tmp</label>
+        </div>
+        <div class="row-2">
+          <label>Check Interval (Admin Only)
+            <select name="check_interval_sec">
+              <option value="300" {{if or (eq .Policy.CheckIntervalSec 300) (eq .Policy.CheckIntervalSec 0)}}selected{{end}}>Every 5 minutes</option>
+              <option value="600" {{if eq .Policy.CheckIntervalSec 600}}selected{{end}}>Every 10 minutes</option>
+              <option value="900" {{if eq .Policy.CheckIntervalSec 900}}selected{{end}}>Every 15 minutes</option>
+            </select>
+          </label>
+          <label>Load 1m Threshold (0 = auto) <input name="load_threshold" type="number" step="0.5" min="0" max="1024" value="{{.Policy.LoadThreshold}}"></label>
+        </div>
+        <div class="row-2">
+          <label>CPU Threshold % <input name="cpu_threshold_pct" type="number" min="50" max="100" value="{{.Policy.CPUThresholdPct}}"></label>
+          <label>Memory Threshold % <input name="mem_threshold_pct" type="number" min="50" max="100" value="{{.Policy.MemThresholdPct}}"></label>
+        </div>
+        <div class="row-2">
+          <label>Storage Threshold % <input name="disk_threshold_pct" type="number" min="50" max="99" value="{{.Policy.DiskThresholdPct}}"></label>
+          <label>/tmp Threshold % <input name="tmp_threshold_pct" type="number" min="50" max="99" value="{{.Policy.TmpThresholdPct}}"></label>
+        </div>
+        <label>/tmp Auto-Clean Max File Age (hours) <input name="tmp_cleanup_age_hours" type="number" min="1" max="720" value="{{.Policy.TmpCleanupAgeHours}}"></label>
+        <button class="btn btn-primary" type="submit" {{if not .Recent}}disabled{{end}}>Save Watchdog Policy</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

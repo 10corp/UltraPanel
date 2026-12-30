@@ -1,0 +1,60 @@
+{{define "content"}}
+<div class="auth-shell">
+  <div class="auth-main">
+    <main class="auth-card">
+      <div class="brand brand-center">
+        {{if .Brand.LightLogoURL}}
+          <img class="brand-logo brand-logo-light" src="{{.Brand.LightLogoURL}}" alt="">
+          {{if .Brand.DarkLogoURL}}<img class="brand-logo brand-logo-dark" src="{{.Brand.DarkLogoURL}}" alt="">{{else}}<img class="brand-logo brand-logo-dark" src="{{.Brand.LightLogoURL}}" alt="">{{end}}
+        {{else}}<span class="brand-mark" aria-hidden="true">◆</span>{{end}}
+        <span>{{if .Brand.BrandName}}{{.Brand.BrandName}}{{else}}UltraPanel{{end}}</span>
+      </div>
+      <h1 class="auth-title">Sign in to {{if .Brand.BrandName}}{{.Brand.BrandName}}{{else}}UltraPanel{{end}}</h1>
+      <p class="auth-sub">Enter your credentials to open your control panel</p>
+      {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+      <div id="passkey-error" class="alert alert-error" role="alert" hidden></div>
+      {{with .Data}}{{if .Passkeys}}
+      <div id="passkey-login" class="stack">
+        <button class="btn btn-primary btn-block" type="button">Sign in with a passkey</button>
+      </div>
+      <div class="divider"><span>or use your password</span></div>
+      {{end}}{{end}}
+      <form method="post" action="/login" class="stack">
+        <label>Username
+          <input name="username" required maxlength="64" {{if not .Error}}autofocus{{end}}
+                 autocomplete="{{with .Data}}{{if .Passkeys}}username webauthn{{else}}username{{end}}{{else}}username{{end}}"
+                 value="{{with .Data}}{{.Username}}{{end}}">
+        </label>
+        <label>Password
+          <input name="password" type="password" autocomplete="current-password" required maxlength="1024">
+        </label>
+        {{with .Data}}{{if and .CaptchaProvider (ne .CaptchaProvider "none")}}
+        <label>Captcha challenge ({{.CaptchaProvider}})
+          <input name="captcha_token" required autocomplete="off" placeholder="Verification token (site key: {{.CaptchaSiteKey}})">
+        </label>
+        {{end}}{{end}}
+        <button class="btn {{with .Data}}{{if .Passkeys}}btn-ghost{{else}}btn-primary{{end}}{{end}} btn-block" type="submit">Sign in with password</button>
+      </form>
+      {{with .Data}}{{if not .Passkeys}}<p class="muted small center">Passkey sign-in is off: {{.PasskeysOff}}</p>{{end}}{{end}}
+    </main>
+  </div>
+  <aside class="auth-aside" aria-hidden="true">
+    <div class="auth-aside-inner">
+      <p class="auth-aside-title">{{if .Brand.BrandName}}{{.Brand.BrandName}}{{else}}UltraPanel{{end}}</p>
+      <p class="auth-aside-copy">Multi-tenant AlmaLinux 10 hosting control plane with rootless Podman isolation, Percona DB engines, Caddy HTTP/3 + Coraza WAF, and automated backups.</p>
+      <div class="auth-badges">
+        <span class="auth-pill">TLS 1.3 + Passkeys</span>
+        <span class="auth-pill">Rootless PHP 7.4–8.6</span>
+        <span class="auth-pill">CrowdSec + nftables</span>
+      </div>
+    </div>
+  </aside>
+</div>
+<div class="auth-theme-float">
+  <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" title="Toggle light or dark theme">
+    <svg class="theme-ic-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    <svg class="theme-ic-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+    <span data-theme-label>Theme</span>
+  </button>
+</div>
+{{end}}

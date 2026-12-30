@@ -1,0 +1,92 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{$.Viewer.Base}}/mail">Mail</a> / <a href="{{.BackURL}}">{{.Domain.Name}}</a> / Filters (<span class="mono">{{.Mailbox.Address}}</span>)</p>
+  <a class="btn btn-ghost btn-small" href="{{.BackURL}}">Back to domain</a>
+</div>
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>Server-Side Email Filters (Dovecot Sieve)</h2>
+      {{if .Rules}}
+      <table class="table">
+        <thead><tr><th>Priority</th><th>Name</th><th>Match</th><th>Action</th><th>State</th><th class="right">Actions</th></tr></thead>
+        <tbody>
+        {{range .Rules}}
+          <tr>
+            <td class="mono">{{.Priority}}</td>
+            <td class="strong wrap">{{.Name}}</td>
+            <td class="small wrap">
+              {{if eq .MatchField "header_spam"}}<code>X-Spam: Yes</code>
+              {{else}}<code>{{.MatchField}}</code> {{.MatchOp}} <code>{{.MatchValue}}</code>{{end}}
+            </td>
+            <td class="small wrap"><code>{{.Action}}</code>{{with .ActionValue}} → <span class="mono">{{.}}</span>{{end}}</td>
+            <td>{{if .Enabled}}<span class="badge badge-ready">active</span>{{else}}<span class="badge">paused</span>{{end}}</td>
+            <td class="actions">
+              <form method="post" action="{{$.Data.URL}}/{{.ID}}/toggle">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-ghost" type="submit">{{if .Enabled}}Pause{{else}}Enable{{end}}</button>
+              </form>
+              <form method="post" action="{{$.Data.URL}}/{{.ID}}/delete" hx-confirm="Delete filter rule {{.Name}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No filter rules yet. Messages land in Inbox by default.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Add Filter Rule</h2>
+      <form method="post" action="{{.URL}}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Rule name
+          <input name="name" required maxlength="64" placeholder="Move invoices" value="{{index .Form "name"}}">
+        </label>
+        <label>Priority (1 runs first)
+          <input name="priority" type="number" min="1" max="9999" required value="{{index .Form "priority"}}">
+        </label>
+        <label>When field
+          <select name="match_field">
+            <option value="subject" {{if eq (index .Form "match_field") "subject"}}selected{{end}}>Subject header</option>
+            <option value="from" {{if eq (index .Form "match_field") "from"}}selected{{end}}>From header</option>
+            <option value="to" {{if eq (index .Form "match_field") "to"}}selected{{end}}>To header</option>
+            <option value="header_spam" {{if eq (index .Form "match_field") "header_spam"}}selected{{end}}>Marked as Spam (X-Spam: Yes)</option>
+          </select>
+        </label>
+        <label>Operator
+          <select name="match_op">
+            <option value="contains" {{if eq (index .Form "match_op") "contains"}}selected{{end}}>Contains</option>
+            <option value="is" {{if eq (index .Form "match_op") "is"}}selected{{end}}>Equals exactly</option>
+            <option value="matches" {{if eq (index .Form "match_op") "matches"}}selected{{end}}>Wildcard (* / ?)</option>
+          </select>
+        </label>
+        <label>Match text (ignored for X-Spam)
+          <input name="match_value" maxlength="200" placeholder="Invoice" value="{{index .Form "match_value"}}">
+        </label>
+        <label>Action
+          <select name="action">
+            <option value="fileinto" {{if eq (index .Form "action") "fileinto"}}selected{{end}}>Move into folder (fileinto)</option>
+            <option value="redirect" {{if eq (index .Form "action") "redirect"}}selected{{end}}>Forward to address (redirect)</option>
+            <option value="discard" {{if eq (index .Form "action") "discard"}}selected{{end}}>Silently discard</option>
+            <option value="reject" {{if eq (index .Form "action") "reject"}}selected{{end}}>Reject with message</option>
+          </select>
+        </label>
+        <label>Folder, redirect email, or reject message
+          <input name="action_value" maxlength="200" placeholder="INBOX.Invoices or user@example.com" value="{{index .Form "action_value"}}">
+        </label>
+        <button class="btn btn-primary" type="submit">Add filter</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

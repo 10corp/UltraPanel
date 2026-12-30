@@ -1,0 +1,234 @@
+{{define "content"}}
+{{with .Data}}
+<p class="muted small"><a href="{{$.Viewer.Base}}/dns">DNS</a> / {{.Zone.Name}}</p>
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card">
+      <h2>{{.Zone.Name}}
+        <span class="badge {{if ge .Zone.Observed .Zone.Desired}}badge-ready{{else}}badge-enrolling{{end}}">{{sync .Zone.Desired .Zone.Observed}}</span>
+      </h2>
+      {{with .Zone.Problem}}<p class="alert alert-error">The DNS server refused the last change: {{.}}</p>{{end}}
+      {{with .Nameservers}}
+      <p>At the domain's registrar, set its name servers to <span class="mono">{{join . ", "}}</span>.</p>
+      {{end}}
+      <div class="bar">
+        <p class="muted small">Provider: <strong>{{if .Provider.DisplayName}}{{.Provider.DisplayName}}{{else}}PowerDNS (PostgreSQL gpgsql + REST API){{end}}</strong>{{if or (eq .Provider.Provider "powerdns-local") (eq .Provider.DisplayName "")}} · Engine: PowerDNS (PostgreSQL gpgsql + REST API){{end}}{{with .Provider.InheritedFrom}} ({{.}}){{end}} · Serial {{.Zone.Serial}}{{if and (not $.Viewer.Account) .Zone.Username}} · account {{.Zone.Username}}{{end}}{{if and (not $.Viewer.Account) .Zone.Node}} · primary {{.Zone.Node}}{{end}}</p>
+        <div class="row">
+          <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/sync">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            <button class="btn btn-small btn-primary" type="submit">Sync Now</button>
+          </form>
+          <a class="btn btn-small btn-ghost" href="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/export.csv">Export CSV</a>
+          <a class="btn btn-small btn-ghost" href="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/export.json">Export JSON</a>
+          <a class="btn btn-small btn-ghost" href="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/export">Export BIND .zone</a>
+        </div>
+      </div>
+      <details>
+        <summary class="small muted">Switch DNS Provider for {{.Zone.Name}} (<a href="{{$.Viewer.Base}}/dns/providers">configure profiles</a>)</summary>
+        <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/provider" class="row-2">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <label>Provider
+            <select name="provider_choice">
+              <option value="inherit" {{if or (eq .Zone.ProviderMode "") (eq .Zone.ProviderMode "inherit")}}selected{{end}}>Inherit Default ({{if .Provider.InheritedFrom}}{{.Provider.DisplayName}}{{else}}Auto{{end}})</option>
+              <option value="local" {{if eq .Zone.ProviderMode "local"}}selected{{end}}>Built-in UltraPanel Local PowerDNS</option>
+              {{range .Profiles}}
+              <option value="profile:{{.ID}}" {{if and (eq $.Data.Zone.ProviderMode "profile") (eq $.Data.Zone.ProviderProfileID .ID)}}selected{{end}}>{{.DisplayName}} ({{.Provider}} · {{.OwnerScope}})</option>
+              {{end}}
+            </select>
+          </label>
+          <div class="align-end">
+            <button class="btn btn-small btn-primary" type="submit">Save Provider</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Records</h2>
+      <table class="table">
+        <thead><tr><th>Name</th><th>Type</th><th>TTL</th><th>Value</th><th>Comment</th><th></th></tr></thead>
+        <tbody>
+        {{range .Records}}
+          <tr>
+            <td class="mono">{{.Name}}</td>
+            <td><span class="tag">{{.Type}}</span></td>
+            <td class="muted">{{.TTL}}</td>
+            <td class="mono small">{{if or (eq .Type "MX") (eq .Type "SRV")}}{{.Priority}} {{end}}{{trunc .Content 120}}</td>
+            <td class="muted small">{{.Comment}}</td>
+            <td>
+              <form method="post" action="{{$.Viewer.Base}}/dns/{{$.Data.Zone.ID}}/records/{{.ID}}/delete" hx-confirm="Remove {{.Name}} {{.Type}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card stack" aria-labelledby="h-ddns">
+      <h2 id="h-ddns">Dynamic DNS (DDNS) · Tenant-Isolated Tokens</h2>
+      <p class="muted small">Each token is hashed at rest (SHA-256) and pinned strictly to one hostname inside <code>{{.Zone.Name}}</code>. Suspending the account automatically disables DDNS updates.</p>
+      {{if .DDNSTokens}}
+      <table class="table compact">
+        <thead><tr><th>Hostname</th><th>Type</th><th>Token</th><th>Last IP</th><th>Updated</th><th></th></tr></thead>
+        <tbody>
+          {{range .DDNSTokens}}
+          <tr>
+            <td class="mono small">{{.Hostname}}</td>
+            <td><span class="tag">{{.RecordType}}</span></td>
+            <td class="mono small">{{.TokenPrefix}}…</td>
+            <td class="mono small">{{if .LastIP}}{{.LastIP}}{{else}}<span class="muted">never</span>{{end}}</td>
+            <td class="small muted">{{if .LastUpdatedAt}}{{short .LastUpdatedAt}}{{else}}-{{end}}</td>
+            <td class="right">
+              <form method="post" action="{{$.Viewer.Base}}/dns/{{$.Data.Zone.ID}}/ddns/{{.ID}}/delete" hx-confirm="Revoke DDNS token for {{.Hostname}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Revoke</button>
+              </form>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{end}}
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/ddns" class="row-3">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Subdomain / Hostname <input name="hostname" required maxlength="64" placeholder="home"></label>
+        <label>Type
+          <select name="record_type">
+            <option value="A">A (IPv4)</option>
+            <option value="AAAA">AAAA (IPv6)</option>
+          </select>
+        </label>
+        <div class="align-end">
+          <button class="btn btn-primary" type="submit">Create DDNS Token</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card stack" aria-labelledby="h-raw">
+      <h2 id="h-raw">Import / Export Zone (Cloudflare BIND, CSV &amp; JSON)</h2>
+      <p class="muted small">Upload a Cloudflare BIND <code>.txt</code> / <code>.zone</code> export, a <code>.csv</code> spreadsheet, or a Cloudflare API <code>.json</code> dump (Cloudflare Auto <code>TTL=1</code> is normalized automatically, and existing <code>@ NS</code> records are preserved if omitted). Unsafe directives (<code>$INCLUDE</code>, <code>$GENERATE</code>) are rejected.</p>
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/import" enctype="multipart/form-data" class="row-2">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Upload BIND (.txt/.zone), CSV, or JSON File
+          <input name="zone_file" type="file" accept=".csv,.json,.zone,.txt" required>
+        </label>
+        <label>Format
+          <select name="format">
+            <option value="auto">Auto-detect (.csv / .json / BIND)</option>
+            <option value="bind">BIND9 / Cloudflare Zone File (.txt / .zone)</option>
+            <option value="csv">CSV (Name, Type, Content, TTL, Priority, Comment)</option>
+            <option value="json">JSON (Cloudflare API v4 / PowerDNS RRSets)</option>
+          </select>
+        </label>
+        <label>Import Mode
+          <select name="mode">
+            <option value="merge" selected>Merge new records (skip duplicates — Cloudflare style)</option>
+            <option value="replace">Replace entire zone</option>
+          </select>
+        </label>
+        <div class="align-end">
+          <button class="btn btn-primary" type="submit">Import File</button>
+        </div>
+      </form>
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/import" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="mode" value="replace">
+        <label>Raw BIND9 / CSV / JSON Zone Editor <span class="muted small">(replaces zone on apply)</span>
+          <textarea name="raw_zone" rows="12" spellcheck="false" required>{{.RawBIND}}</textarea>
+        </label>
+        <button class="btn btn-ghost" type="submit">Validate &amp; Replace Zone</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <h2>Add a record</h2>
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/records" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Name <input name="name" maxlength="253" placeholder="@ or www" value="{{index .Form "name"}}"></label>
+        <label>Type
+          <select name="type">
+            {{range .Types}}<option {{if eq . (index $.Data.Form "type")}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label>Value <input name="content" required maxlength="4000" placeholder="192.0.2.10" value="{{index .Form "content"}}"></label>
+        <label>Priority <span class="muted small">(MX and SRV)</span> <input name="priority" inputmode="numeric" placeholder="10" value="{{index .Form "priority"}}"></label>
+        <label>TTL <span class="muted small">(seconds — default 3600 / 1 hour, like Cloudflare Auto)</span>
+          <input name="ttl" list="ttl-presets" inputmode="numeric" placeholder="3600" value="{{index .Form "ttl"}}">
+          <datalist id="ttl-presets">
+            <option value="3600">1 hour (Default / Auto)</option>
+            <option value="60">1 minute</option>
+            <option value="120">2 minutes</option>
+            <option value="300">5 minutes</option>
+            <option value="600">10 minutes</option>
+            <option value="900">15 minutes</option>
+            <option value="1800">30 minutes</option>
+            <option value="7200">2 hours</option>
+            <option value="18000">5 hours</option>
+            <option value="43200">12 hours</option>
+            <option value="86400">1 day</option>
+          </datalist>
+        </label>
+        <label>Comment <span class="muted small">(optional note)</span> <input name="comment" maxlength="255" placeholder="Primary web origin" value="{{index .Form "comment"}}"></label>
+        <button class="btn btn-primary" type="submit">Add record</button>
+        <p class="muted small">Host names without a dot are inside {{.Zone.Name}}. SRV values are "weight port target"; CAA values are "0 issue letsencrypt.org"; TLSA values are "3 1 1 &lt;sha256-hex&gt;".</p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>DANE TLSA Generator</h2>
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/tlsa" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Record Name <input name="tlsa_name" required maxlength="128" value="_443._tcp" placeholder="_443._tcp or _465._tcp.mail"></label>
+        <div class="row-3">
+          <label>Usage <input name="usage" type="number" min="0" max="3" value="3"></label>
+          <label>Selector <input name="selector" type="number" min="0" max="1" value="1"></label>
+          <label>Matching <input name="matching" type="number" min="0" max="2" value="1"></label>
+        </div>
+        <label>Leaf X.509 Certificate (PEM)
+          <textarea name="cert_pem" rows="4" required placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+        </label>
+        <button class="btn btn-small btn-primary" type="submit">Compute &amp; Add TLSA</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Apply Zone Template</h2>
+      {{if .Templates}}
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/apply-template" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Template
+          <select name="template_id" required>
+            {{range .Templates}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </label>
+        <label>Server IPv4 <input name="server_ip" required placeholder="203.0.113.10"></label>
+        <label>Server IPv6 <span class="muted small">(optional)</span> <input name="server_ipv6" placeholder="2001:db8::10"></label>
+        <button class="btn btn-ghost" type="submit">Apply template records</button>
+      </form>
+      {{else}}
+      <p class="muted small">No zone templates available yet.</p>
+      {{end}}
+    </section>
+
+    <section class="card stack">
+      <h2>Reset or Remove Zone</h2>
+      <p class="muted small">Reset restores NS, web A/AAAA, and active mail DNS records cleanly.</p>
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/reset" hx-confirm="Reset {{.Zone.Name}} records back to default server settings? Custom records will be replaced.">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <button class="btn btn-small" type="submit">Reset zone to defaults</button>
+      </form>
+      <p class="muted small">Or remove {{.Zone.Name}} completely from UltraPanel DNS servers.</p>
+      <form method="post" action="{{$.Viewer.Base}}/dns/{{.Zone.ID}}/delete" hx-confirm="Remove the zone {{.Zone.Name}} and all its records?">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <button class="btn btn-danger" type="submit">Remove zone</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,45 @@
+    <div class="title_row first">
+        <h3><?php $this->_('Ultrapanel.tab_actions.status_heading'); ?></h3>
+    </div>
+    <div class="pad">
+        <?php
+        $info = $status_info['reseller'] ?? ($status_info['account'] ?? []);
+        ?>
+        <table class="table">
+            <tr>
+                <td><strong><?php $this->_('Ultrapanel.tab_actions.username_label'); ?></strong></td>
+                <td><?php echo $this->Html->safe($service_fields->ultrapanel_username ?? ''); ?></td>
+            </tr>
+            <tr>
+                <td><strong><?php $this->_('Ultrapanel.tab_actions.type_label'); ?></strong></td>
+                <td><?php echo $this->Html->safe($service_fields->ultrapanel_account_type ?? 'account'); ?></td>
+            </tr>
+            <tr>
+                <td><strong><?php $this->_('Ultrapanel.tab_actions.status_label'); ?></strong></td>
+                <td><?php echo $this->Html->safe($info['status'] ?? 'unknown'); ?></td>
+            </tr>
+            <tr>
+                <td><strong><?php $this->_('Ultrapanel.tab_actions.plan_label'); ?></strong></td>
+                <td><?php echo $this->Html->safe($info['plan'] ?? ($info['package'] ?? '')); ?></td>
+            </tr>
+            <?php if (!empty($info['node'])) { ?>
+            <tr>
+                <td><strong><?php $this->_('Ultrapanel.tab_actions.node_label'); ?></strong></td>
+                <td><?php echo $this->Html->safe($info['node']); ?></td>
+            </tr>
+            <?php } ?>
+        </table>
+    </div>
+
+    <div class="title_row">
+        <h3><?php $this->_('Ultrapanel.tab_client_actions.heading_sso'); ?></h3>
+    </div>
+    <div class="pad">
+        <?php $this->Form->create(); ?>
+        <?php $this->Form->fieldHidden('ultrapanel_login', '1'); ?>
+        <button class="btn btn-primary" type="submit"><?php $this->_('Ultrapanel.tab_client_actions.login_btn'); ?></button>
+        <?php $this->Form->end(); ?>
+        <?php if (!empty($login_url)) { ?>
+        <p class="mt-2"><a href="<?php echo $this->Html->safe($login_url); ?>" target="_blank" rel="noopener noreferrer"><?php echo $this->Html->safe($login_url); ?></a></p>
+        <?php } ?>
+    </div>

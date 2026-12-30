@@ -1,0 +1,36 @@
+{{define "content"}}
+{{with .Data}}
+<section class="card stack">
+  <div class="actions-spread">
+    <div>
+      <h2>REST API &amp; OpenAPI 3.1 Specification</h2>
+      <p class="muted small">Authenticate with <code>Authorization: Bearer op_&lt;id&gt;_&lt;secret&gt;</code> created under <a href="{{$.Viewer.Base}}/security">Sign-in &amp; security</a>.</p>
+    </div>
+    <div class="actions-row">
+      <a class="btn btn-small btn-ghost" href="/api/v1/openapi.json" target="_blank" hx-boost="false">openapi.json</a>
+      <a class="btn btn-small btn-ghost" href="/api/v1/openapi.yaml" target="_blank" hx-boost="false">openapi.yaml</a>
+    </div>
+  </div>
+</section>
+
+{{range .TagOrder}}
+{{$tag := .}}
+<section class="card stack">
+  <h2>{{$tag}}</h2>
+  <table class="table compact">
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Summary</th><th>Required Scope</th></tr></thead>
+    <tbody>
+    {{range index $.Data.Groups $tag}}
+      <tr>
+        <td><span class="tag">{{.Method}}</span></td>
+        <td class="mono small">{{.Path}}</td>
+        <td class="small wrap">{{.Summary}}</td>
+        <td><code>{{.Scope}}</code></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+{{end}}
+{{end}}

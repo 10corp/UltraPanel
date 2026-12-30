@@ -1,0 +1,72 @@
+{{define "content"}}
+{{with .Data}}
+{{$sid := .SiteID}}
+<section class="card stack">
+  <div class="actions-spread">
+    <div class="small">
+      {{if .SiteName}}<span class="tag">{{.SiteName}}</span> {{end}}
+      <span class="mono strong">{{.FilePath}}</span>
+      <span class="muted">· {{size .Size}} · {{octal .Mode}}</span>
+    </div>
+    <div class="actions-row">
+      <a class="btn btn-ghost btn-small" href="{{.BaseURL}}/download?path={{urlquery .FilePath}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}" hx-boost="false">Download</a>
+      <a class="btn btn-ghost btn-small" href="{{.BaseURL}}?path={{urlquery .Dir}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Back to folder</a>
+    </div>
+  </div>
+
+  {{if .IsBinary}}
+  <div class="alert alert-warn" role="status">
+    Binary file detected ({{size .Size}}). Download it to view or edit locally.
+  </div>
+  {{else if .Truncated}}
+  <div class="alert alert-warn" role="status">
+    Only the first 1 MiB of this file is shown. Use Download or SFTP to edit large files without truncating them.
+  </div>
+  <pre class="code" tabindex="0">{{.Content}}</pre>
+  {{else if .Writable}}
+  <form method="post" action="{{.BaseURL}}/save" class="stack" data-code-editor data-lang="{{if .Lang}}{{.Lang}}{{else}}text{{end}}">
+    <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+    {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+    <input type="hidden" name="path" value="{{.FilePath}}">
+    <div class="code-editor-shell">
+      <div class="code-editor-bar small">
+        <div class="actions-row">
+          <label for="file-content" class="strong">Code Editor</label>
+          <select aria-label="Syntax highlight mode" data-editor-lang class="w-auto">
+            <option value="php">PHP</option>
+            <option value="html">HTML / XML</option>
+            <option value="css">CSS</option>
+            <option value="js">JavaScript / TS</option>
+            <option value="json">JSON</option>
+            <option value="sql">SQL</option>
+            <option value="ini">INI / Config / .htaccess</option>
+            <option value="sh">Shell / Bash</option>
+            <option value="yaml">YAML</option>
+            <option value="md">Markdown</option>
+            <option value="text">Plain text</option>
+          </select>
+        </div>
+        <div class="muted" data-editor-stats>Tab to indent · Ctrl+S to save</div>
+      </div>
+      <div class="code-editor-wrap">
+        <pre class="code-gutter" data-editor-gutter aria-hidden="true">1</pre>
+        <div class="code-stage">
+          <pre class="code-hl-pre" aria-hidden="true"><code data-editor-highlight>{{.Content}}</code></pre>
+          <textarea id="file-content" name="content" class="code-edit-area" data-editor-input spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">{{.Content}}</textarea>
+        </div>
+      </div>
+    </div>
+    <div class="actions-row">
+      <button class="btn btn-primary" type="submit">Save changes</button>
+      <a class="btn btn-ghost" href="{{.BaseURL}}?path={{urlquery .Dir}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">Cancel</a>
+    </div>
+  </form>
+  {{else}}
+  <div class="alert alert-warn" role="status">
+    Account is {{.A.Status}}; read-only preview.
+  </div>
+  <pre class="code" tabindex="0">{{.Content}}</pre>
+  {{end}}
+</section>
+{{end}}
+{{end}}

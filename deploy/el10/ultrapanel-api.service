@@ -1,0 +1,51 @@
+[Unit]
+Description=UltraPanel control panel
+After=network-online.target postgresql-19.service
+Wants=network-online.target
+Requires=postgresql-19.service
+
+[Service]
+User=ultrapanel
+Group=ultrapanel
+SupplementaryGroups=panel
+EnvironmentFile=/etc/ultrapanel/api.env
+ExecStart=/opt/ultrapanel/current/bin/panel-api serve
+Restart=on-failure
+RestartSec=3
+UMask=0077
+StateDirectory=ultrapanel-api
+StateDirectoryMode=0700
+LogsDirectory=ultrapanel-api
+LogsDirectoryMode=0750
+RuntimeDirectory=ultrapanel-api
+RuntimeDirectoryMode=0750
+ReadWritePaths=/var/lib/ultrapanel-api /var/log/ultrapanel-api /run/ultrapanel-api -/run/panel-pg -/run/ultrapanel-agent
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

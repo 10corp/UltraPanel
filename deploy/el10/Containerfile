@@ -1,0 +1,27 @@
+# PHP-FPM 8.4 for tenants' sites on EL10 using AlmaLinux 10's official AppStream
+# PHP 8.4 + msmtp relay (NO Remi). For full 7.4-8.6+ custom builds use Containerfile.php-repo.
+FROM quay.io/almalinuxorg/almalinux@sha256:498b0b31dab82c3be22ac50efb8bf865adce85576495da20de8cedc48b29eec6
+ARG TAG=84
+RUN printf 'timeout=10\nminrate=20k\n' >> /etc/dnf/dnf.conf \
+ && dnf -y upgrade \
+ && dnf -y install epel-release \
+ && dnf -y install msmtp ca-certificates php8.4-php-fpm php8.4-php-cli php8.4-php-mysqlnd php8.4-php-pdo \
+      php8.4-php-mbstring php8.4-php-xml php8.4-php-gd php8.4-php-intl php8.4-php-bcmath \
+      php8.4-php-pecl-zip php8.4-php-soap php8.4-php-sodium php8.4-php-opcache \
+ && (dnf -y install php8.4-php-pecl-redis6 || dnf -y install php-pecl-redis6 || true) \
+ && (dnf -y install php8.4-php-pecl-apcu || dnf -y install php-pecl-apcu || true) \
+ && dnf clean all \
+ && ln -sf /usr/bin/php-fpm8.4 /usr/local/bin/php-fpm \
+ && ln -sf /usr/bin/php8.4 /usr/local/bin/php
+# Settings shared across tenants. Pool limits are written per tenant by panel-agent.
+RUN INI_D="/etc/php.d"; \
+    mkdir -p "$INI_D" && printf '%s\n' 'expose_php = Off' 'enable_dl = Off' 'allow_url_include = Off' \
+      'mysqli.default_socket = /run/mysqld/mysqld.sock' 'pdo_mysql.default_socket = /run/mysqld/mysqld.sock' \
+      'opcache.memory_consumption = 128' 'opcache.max_accelerated_files = 20000' 'apc.shm_size = 32M' 'max_input_vars = 3000' \
+      > "$INI_D/99-ultrapanel.ini"
+# Verify required PHP extensions (phpredis talks RESP to Valkey 9).
+RUN set -e; for m in redis mysqli pdo_mysql gd intl mbstring xml dom zip sodium curl 'Zend OPcache'; do \
+      php-fpm -m | grep -qix "$m" || { echo "PHP lacks $m" >&2; exit 1; }; done
+# Mount points for read-only container rootfs (--read-only).
+RUN mkdir -p /srv/tenants /etc/ultrapanel/relay /run/php-fpm /run/valkey /run/mysqld \
+ && touch /etc/ultrapanel/php-fpm.conf

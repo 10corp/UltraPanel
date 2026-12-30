@@ -1,0 +1,96 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{.BackURL}}">Databases</a> / SQL Studio / <span class="mono strong">{{.DB.Name}}</span></p>
+  <div class="actions-row">
+    <a class="btn btn-ghost btn-small" href="{{.BaseURL}}/export" hx-boost="false">Export .sql</a>
+    <a class="btn btn-ghost btn-small" href="{{.BackURL}}">Back to databases</a>
+  </div>
+</div>
+
+{{if not .DB.Writable}}
+<div class="alert alert-warn" role="status">Read-only mode: account is {{.DB.Status}}, so queries and imports are disabled.</div>
+{{end}}
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>SQL Query Runner</h2>
+      <form method="post" action="{{.BaseURL}}/query" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>SQL statement (scoped strictly to <span class="mono">{{.DB.Name}}</span>)
+          <textarea name="sql" rows="6" spellcheck="false" required placeholder="SELECT * FROM wp_options LIMIT 25;">{{.SQL}}</textarea>
+        </label>
+        <div class="actions-row">
+          <button class="btn btn-primary" type="submit" {{if not .DB.Writable}}disabled{{end}}>Run query</button>
+          <span class="muted small">Up to 200 rows shown; executed using an ephemeral scoped MySQL user.</span>
+        </div>
+      </form>
+    </section>
+
+    {{with .Result}}
+    <section class="card stack">
+      <h2>Query Result
+        <span class="badge badge-ready">{{.DurationMs}} ms</span>
+        {{if .Truncated}}<span class="badge badge-enrolling">capped at 200 rows</span>{{end}}
+      </h2>
+      {{if .Columns}}
+      <table class="table compact">
+        <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+        <tbody>
+        {{range .Rows}}
+          <tr>
+          {{range .}}
+            <td class="mono small wrap">{{if .IsNull}}<span class="muted">NULL</span>{{else}}{{.Value}}{{end}}</td>
+          {{end}}
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="small">Statement succeeded. Rows affected: <span class="strong">{{.RowsAffected}}</span>.</p>
+      {{end}}
+    </section>
+    {{end}}
+
+    <section class="card stack">
+      <h2>Tables ({{len .Tables}})</h2>
+      {{if .Tables}}
+      <table class="table compact">
+        <thead><tr><th>Table</th><th>Engine</th><th>Approx rows</th><th>Data</th><th></th></tr></thead>
+        <tbody>
+        {{range .Tables}}
+          <tr>
+            <td class="mono strong wrap">{{.Name}}</td>
+            <td class="muted">{{.Engine}}</td>
+            <td>{{.Rows}}</td>
+            <td class="muted">{{size .SizeBytes}}</td>
+            <td class="actions">
+              <a class="btn btn-ghost btn-small" href="{{$.Data.BaseURL}}?sql={{urlquery (printf "SELECT * FROM `%s` LIMIT 50;" .Name)}}">Browse</a>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No tables exist in <span class="mono">{{.DB.Name}}</span> yet.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Import SQL Dump</h2>
+      <p class="muted small">Upload a <code>.sql</code> dump (up to 32 MiB) into <span class="mono">{{.DB.Name}}</span>.</p>
+      <form method="post" action="{{.BaseURL}}/import" enctype="multipart/form-data" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>SQL file
+          <input type="file" name="file" accept=".sql,.txt" required {{if not .DB.Writable}}disabled{{end}}>
+        </label>
+        <button class="btn btn-primary" type="submit" {{if not .DB.Writable}}disabled{{end}}>Import .sql</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

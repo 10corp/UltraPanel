@@ -1,0 +1,127 @@
+{{define "content"}}
+{{with .Data}}
+{{if and .IsReseller (not .Allowed)}}
+<section class="card">
+  <h2>Billing API disabled</h2>
+  <p class="muted">Your reseller package does not permit WHMCS/Blesta Billing API integrations. Ask your hosting provider to enable Billing API access in your reseller package.</p>
+</section>
+{{else}}
+<div class="grid-main-side">
+  <div class="stack">
+  <section class="card">
+    <h2>Billing integrations (WHMCS &amp; Blesta)</h2>
+    <p class="muted small">Requests to <code>{{.APIBase}}</code> require HMAC-SHA256 signatures, 5-minute replay windows, and nonces.
+      Every integration can act only on services it provisioned, and binding to a <strong>Reseller sandbox</strong> isolates blast radius from global admin privileges.</p>
+    {{if .Integrations}}
+    <table class="table">
+      <thead><tr><th>Integration</th><th></th></tr></thead>
+      <tbody>
+      {{range .Integrations}}
+        {{$bi := .}}
+        <tr>
+          <td class="wrap">
+            <div>
+              <span class="strong">{{.Name}}</span> <span class="muted small">{{.Kind}}</span>
+              {{if .Enabled}}<span class="badge badge-ready">on</span>{{else}}<span class="badge badge-offline">off</span>{{end}}
+              {{if .ResellerUsername}}<span class="badge badge-ready">sandbox: {{.ResellerUsername}}</span>{{else}}<span class="badge badge-offline">global admin</span>{{end}}
+              {{if not .AllowTerminate}}<span class="badge">terminate protected</span>{{end}}
+              {{if .AllowResellers}}<span class="badge">can create resellers</span>{{end}}
+            </div>
+            <div class="muted small">Id <code>{{.ID}}</code></div>
+            <div class="muted small">
+              {{.Services}}{{if .MaxAccounts}} of {{.MaxAccounts}}{{end}} account{{if ne .Services 1}}s{{end}}
+              {{if .AllowedPlanNames}} · allowed plans: {{join .AllowedPlanNames ", "}}{{else}} · any scope plan{{end}}
+              · last request {{ago .LastUsedAt}} · key from {{date .KeyRotatedAt}}
+            </div>
+            <form method="post" action="{{$.Viewer.Base}}/billing/{{.ID}}" class="stack-tight">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <input type="hidden" name="policy_form" value="1">
+              <label class="small">Allowed addresses <span class="muted">(empty: any — strongly set your WHMCS/Blesta IP)</span>
+                <input name="allowed_ips" value="{{range $i, $p := .AllowedIPs}}{{if $i}}, {{end}}{{$p}}{{end}}" placeholder="203.0.113.10, 2001:db8::/64" autocomplete="off">
+              </label>
+              <label class="small">Max provisioned accounts <span class="muted">(0 = inherit sandbox/global)</span>
+                <input name="max_accounts" inputmode="numeric" value="{{.MaxAccounts}}">
+              </label>
+              <label class="check small"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> Accept requests</label>
+              <label class="check small"><input type="checkbox" name="allow_terminate" {{if .AllowTerminate}}checked{{end}}> Allow API account termination (uncheck for suspend-only protection)</label>
+              {{if and $.Viewer.IsAdmin (not .ResellerID)}}
+              <label class="check small"><input type="checkbox" name="allow_resellers" {{if .AllowResellers}}checked{{end}}> Allow provisioning reseller accounts</label>
+              {{end}}
+              {{if $.Data.Plans}}
+              <details>
+                <summary class="small">Restrict allowed plans (optional whitelist)</summary>
+                <div class="stack-tight">
+                  {{range $.Data.Plans}}
+                  <label class="check small"><input type="checkbox" name="allowed_plan" value="{{.ID}}" {{if has $bi.AllowedPlanIDs .ID}}checked{{end}}> {{.Name}}</label>
+                  {{end}}
+                </div>
+              </details>
+              {{end}}
+              <button class="btn btn-small" type="submit">Save policy</button>
+            </form>
+          </td>
+          <td class="right">
+            <form method="post" action="{{$.Viewer.Base}}/billing/{{.ID}}/rotate" hx-confirm="Make a new key for {{.Name}}? The current key stops working at once.">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <button class="btn btn-small" type="submit" {{if not $.Data.Recent}}disabled{{end}}>New key</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No billing integrations yet.</p>
+    {{end}}
+  </section>
+  </div>
+
+  <div class="stack">
+  <section class="card">
+    <h2>Connect a billing system</h2>
+    <form method="post" action="{{$.Viewer.Base}}/billing" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <input type="hidden" name="policy_form" value="1">
+      <label>Name <input name="name" required maxlength="64" value="{{index .Form "name"}}" placeholder="WHMCS / Blesta" autocomplete="off"></label>
+      <label>Billing system
+        <select name="kind">
+          {{range .Kinds}}<option value="{{.}}" {{if eq . (index $.Data.Form "kind")}}selected{{end}}>{{if eq . "whmcs"}}WHMCS{{else if eq . "blesta"}}Blesta{{else}}Other (custom){{end}}</option>{{end}}
+        </select>
+      </label>
+      {{if $.Viewer.IsAdmin}}
+      <label>Security sandbox <span class="muted small">(recommended: bind to a Reseller)</span>
+        <select name="reseller_id">
+          {{range .Resellers}}<option value="{{.ID}}" {{if eq .ID (index $.Data.Form "reseller_id")}}selected{{end}}>Reseller sandbox: {{.Username}} ({{.Package}})</option>{{end}}
+          <option value="" {{if eq "" (index $.Data.Form "reseller_id")}}selected{{end}}>Global Admin (unrestricted — only if selling reseller packages)</option>
+        </select>
+      </label>
+      {{else}}
+      <p class="muted small">Scoped strictly to your reseller account and package limits.</p>
+      {{end}}
+      <label>Allowed addresses <span class="muted small">(strongly recommended)</span>
+        <textarea name="allowed_ips" rows="2" placeholder="203.0.113.10">{{index .Form "allowed_ips"}}</textarea>
+      </label>
+      <label>Max accounts for this key <span class="muted small">(0 = sandbox limit)</span>
+        <input name="max_accounts" inputmode="numeric" value="{{if index .Form "max_accounts"}}{{index .Form "max_accounts"}}{{else}}0{{end}}">
+      </label>
+      <label class="check small"><input type="checkbox" name="allow_terminate" {{if eq (index .Form "allow_terminate") "on"}}checked{{end}}> Allow API account termination (keep unchecked so compromised billing can only suspend)</label>
+      {{if $.Viewer.IsAdmin}}
+      <label class="check small"><input type="checkbox" name="allow_resellers" {{if eq (index .Form "allow_resellers") "on"}}checked{{end}}> Allow provisioning resellers (Global Admin sandbox only)</label>
+      {{end}}
+      {{if .Plans}}
+      <fieldset class="stack-tight">
+        <legend>Allowed plans whitelist <span class="muted small">(leave all unchecked for any plan in scope)</span></legend>
+        {{range .Plans}}<label class="check small"><input type="checkbox" name="allowed_plan" value="{{.ID}}" {{if has $.Data.FormPlans .ID}}checked{{end}}> {{.Name}}</label>{{end}}
+      </fieldset>
+      {{end}}
+      <button class="btn btn-primary" type="submit" {{if not .Recent}}disabled{{end}}>Create integration</button>
+      {{if not .Recent}}<p class="muted small">Sign out and in again to create a key (your sign-in is older than 15 minutes).</p>{{end}}
+      <p class="muted small">Install <code>integrations/whmcs/ultrapanel/</code> into WHMCS (<code>modules/servers/ultrapanel/</code>)
+        or <code>integrations/blesta/ultrapanel/</code> into Blesta (<code>components/modules/ultrapanel/</code>) and enter the credentials shown after creation.</p>
+    </form>
+  </section>
+  </div>
+</div>
+{{end}}
+{{end}}
+{{end}}

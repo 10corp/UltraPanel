@@ -1,0 +1,97 @@
+{{define "content"}}
+{{with .Data}}
+<section class="stats" aria-label="Overview">
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="7" rx="1.5"/><rect x="2" y="14" width="20" height="7" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><circle cx="6" cy="17.5" r="1"/></svg>
+      </div>
+      <span class="badge {{if eq .Stats.NodesReady .Stats.Nodes}}badge-ready{{else}}badge-enrolling{{end}}">{{.Stats.NodesReady}} ready</span>
+    </div>
+    <div>
+      <div class="stat-label">Nodes</div>
+      <div class="stat-value">{{.Stats.Nodes}}</div>
+      <div class="stat-sub">registered cluster workers</div>
+    </div>
+  </article>
+
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+      </div>
+      <span class="badge {{if .Stats.AccountsPending}}badge-enrolling{{else}}badge-ready{{end}}">{{if .Stats.AccountsPending}}{{.Stats.AccountsPending}} pending{{else}}synced{{end}}</span>
+    </div>
+    <div>
+      <div class="stat-label">Accounts</div>
+      <div class="stat-value">{{.Stats.Accounts}}</div>
+      <div class="stat-sub">{{.Stats.AccountsPending}} waiting for their node</div>
+    </div>
+  </article>
+
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+      </div>
+      <span class="badge">active</span>
+    </div>
+    <div>
+      <div class="stat-label">Plans</div>
+      <div class="stat-value">{{.Stats.Plans}}</div>
+      <div class="stat-sub">hosting packages</div>
+    </div>
+  </article>
+
+  <article class="stat">
+    <div class="metric-head">
+      <div class="metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      </div>
+      <span class="badge {{if .Stats.OutboxPending}}badge-enrolling{{else}}badge-ready{{end}}">{{if .Stats.OutboxPending}}queued{{else}}idle{{end}}</span>
+    </div>
+    <div>
+      <div class="stat-label">Queued changes</div>
+      <div class="stat-value">{{.Stats.OutboxPending}}</div>
+      <div class="stat-sub">not yet delivered to nodes</div>
+    </div>
+  </article>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head">
+      <h2>Getting started</h2>
+      <div class="actions-row">
+        <a class="btn btn-small btn-primary" href="/accounts">New account</a>
+        <a class="btn btn-small btn-ghost" href="/firewall">Firewall</a>
+      </div>
+    </div>
+    <ol class="steps">
+      <li class="{{if .Stats.Nodes}}done{{end}}"><a href="/nodes">Add a node</a> and copy its join token.</li>
+      <li class="{{if .Stats.Plans}}done{{end}}"><a href="/plans">Create a plan</a> with the limits you sell.</li>
+      <li class="{{if .Stats.Accounts}}done{{end}}"><a href="/accounts">Create an account</a> on that plan and node.</li>
+    </ol>
+    <p class="muted small">A node joins when you run <code>panel-agent enroll</code> on it with the join token.
+      Until then, its changes wait in the queue.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Recent activity</h2>
+      <a class="btn btn-small btn-ghost" href="/audit">View all</a>
+    </div>
+    {{if .Recent}}
+    <table class="table compact">
+      <thead><tr><th>What</th><th>Who</th><th>When</th></tr></thead>
+      <tbody>
+      {{range .Recent}}
+        <tr><td><code>{{.Action}}</code></td><td>{{.Actor}}{{with .IP}} <span class="muted small">{{.}}</span>{{end}}</td><td class="muted">{{short .At}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="muted">Nothing yet.</p>{{end}}
+  </section>
+</div>
+{{end}}
+{{end}}

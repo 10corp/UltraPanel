@@ -1,0 +1,90 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+  <section class="card">
+    <h2>Resellers</h2>
+    {{if .Resellers}}
+    <table class="table">
+      <thead><tr><th>Reseller</th><th>Package</th><th>Accounts</th><th>Disk (used / pool)</th><th>Bandwidth (month)</th><th>Status</th></tr></thead>
+      <tbody>
+      {{range .Resellers}}
+        <tr>
+          <td><a class="strong" href="/resellers/{{.ID}}">{{.Username}}</a><div class="muted small">{{.Email}}</div></td>
+          <td>{{.Package}}</td>
+          <td>{{.Accounts}}{{if .MaxAccounts}} of {{.MaxAccounts}}{{end}}</td>
+          <td>{{size .DiskUsedBytes}} used<div class="muted small">{{if .DiskMB}}{{gb .DiskMB}}{{else}}0 GB{{end}} alloc{{if .MaxDiskMB}} of {{gb .MaxDiskMB}}{{end}}</div></td>
+          <td>{{size .BandwidthUsedBytes}} used<div class="muted small">{{if .BandwidthAllocatedMB}}{{gb .BandwidthAllocatedMB}} alloc{{end}}{{if .MaxBandwidthMB}} of {{gb .MaxBandwidthMB}}{{end}}</div></td>
+          <td><span class="badge {{if eq .Status "active"}}badge-ready{{else}}badge-offline{{end}}">{{if eq .Status "active"}}on{{else}}off{{end}}</span></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No resellers yet. A reseller sells hosting to their own customers, builds custom tiers, and manages accounts in <code>/r</code>.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <h2>Reseller Packages</h2>
+    {{if .Packages}}
+    <table class="table">
+      <thead><tr><th>Package</th><th>Accounts</th><th>Disk</th><th>Bandwidth</th><th>Capabilities</th><th>Resellers</th></tr></thead>
+      <tbody>
+      {{range .Packages}}
+        <tr>
+          <td><a class="strong" href="/reseller-packages/{{.ID}}">{{.Name}}</a>{{with .Description}}<div class="muted small">{{.}}</div>{{end}}</td>
+          <td>{{limit (int64 .MaxAccounts) ""}}</td>
+          <td>{{gb .MaxDiskMB}}</td>
+          <td>{{gb .MaxBandwidthMB}}</td>
+          <td class="small">
+            {{if .AllowCustomPlans}}<span class="badge badge-ready">custom plans</span> {{end}}
+            {{if .AllowOverselling}}<span class="badge">overselling</span> {{end}}
+            {{if .AllowBillingAPI}}<span class="badge">billing API</span> {{end}}
+            {{with .Plans}}<div>Shared: {{join . ", "}}</div>{{end}}
+          </td>
+          <td>{{.Resellers}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No packages yet. Create one first to define reseller account, disk, monthly bandwidth, and Feature Manager limits.</p>
+    {{end}}
+  </section>
+  </div>
+
+  <div class="stack">
+  <section class="card">
+    <h2>Add a reseller</h2>
+    {{if .Packages}}
+    <form method="post" action="/resellers" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      <label>Username <input name="username" required maxlength="31" pattern="[a-z][a-z0-9]{2,30}"
+        placeholder="hostco" value="{{index .ResellerForm "username"}}"></label>
+      <label>Email <input name="email" type="email" required maxlength="254" value="{{index .ResellerForm "email"}}"></label>
+      <label>Package
+        <select name="package" required>
+          {{range .Packages}}<option value="{{.ID}}" {{if eq .ID (index $.Data.ResellerForm "package")}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>
+      <button class="btn btn-primary" type="submit">Add reseller</button>
+      <p class="muted small">A strong initial password is generated and shown once.</p>
+    </form>
+    {{else}}
+    <p class="muted">Create a package first.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <h2>Create a reseller package</h2>
+    <form method="post" action="/reseller-packages" class="stack">
+      <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+      {{template "packagefields" (dict "Form" .PackageForm "Plans" .Plans "Ticked" .PackagePlans "Features" .Features "FTicked" .PackageFeatures)}}
+      <button class="btn btn-primary" type="submit">Create package</button>
+    </form>
+  </section>
+  </div>
+</div>
+{{end}}
+{{end}}

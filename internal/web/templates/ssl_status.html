@@ -1,0 +1,81 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small">AutoSSL checks DNS readiness before calling Let's Encrypt, renews certificates within 30 days of expiry, and keeps placeholder certificates active while DNS propagates.</p>
+  <a class="btn btn-ghost btn-small" href="{{$.Viewer.Base}}/sites">Sites</a>
+</div>
+
+<div class="stat-grid">
+  <div class="card stack-tight"><span class="muted small">Active</span><strong class="stat-val">{{.Active}}</strong></div>
+  <div class="card stack-tight"><span class="muted small">Pending DNS</span><strong class="stat-val">{{.PendingDNS}}</strong></div>
+  <div class="card stack-tight"><span class="muted small">Failed</span><strong class="stat-val">{{.Failed}}</strong></div>
+  <div class="card stack-tight"><span class="muted small">Custom</span><strong class="stat-val">{{.Custom}}</strong></div>
+  <div class="card stack-tight"><span class="muted small">Excluded</span><strong class="stat-val">{{.Excluded}}</strong></div>
+</div>
+
+<section class="card stack">
+  <h2>Domain SSL / TLS Status</h2>
+  {{if .Rows}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th>Status</th>
+          <th>Issuer</th>
+          <th>SANs</th>
+          <th>Expires</th>
+          <th>Last Error</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Rows}}
+        <tr>
+          <td>
+            <div class="strong"><a href="{{$.Viewer.Base}}/sites/{{.SiteID}}/ssl">{{.Domain}}</a></div>
+            {{if not (eq $.Viewer.Base "/my")}}<div class="muted small">{{.AccountName}}</div>{{end}}
+          </td>
+          <td>
+            {{if eq .Badge "Active"}}<span class="badge badge-ready">Active</span>
+            {{else if eq .Badge "Custom"}}<span class="badge badge-ready">{{if .IsEV}}Custom (EV){{else}}Custom{{end}}</span>
+            {{else if eq .Badge "Pending DNS"}}<span class="badge badge-pending">Pending DNS</span>
+            {{else if eq .Badge "Failed"}}<span class="badge badge-failed">Failed</span>
+            {{else if eq .Badge "Excluded"}}<span class="badge">Excluded</span>
+            {{else}}<span class="badge badge-pending">Pending</span>{{end}}
+          </td>
+          <td class="mono small">{{if .Issuer}}{{.Issuer}}{{else}}letsencrypt{{end}}</td>
+          <td class="mono small">{{if .SANs}}{{join .SANs ", "}}{{else}}{{.Domain}}{{end}}</td>
+          <td class="small">{{if not .NotAfter.IsZero}}{{date .NotAfter}}{{else}}—{{end}}</td>
+          <td class="small muted">{{if .LastError}}{{.LastError}}{{else}}—{{end}}</td>
+          <td>
+            <div class="actions">
+              {{if and (not .IsCustom) (not .AutoSSLExcluded)}}
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.SiteID}}/ssl/autossl" class="inline">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <input type="hidden" name="return_to" value="list">
+                <button class="btn btn-primary btn-small" type="submit">Run AutoSSL Now</button>
+              </form>
+              {{end}}
+              {{if not .IsCustom}}
+              <form method="post" action="{{$.Viewer.Base}}/sites/{{.SiteID}}/ssl/exclude" class="inline">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <input type="hidden" name="return_to" value="list">
+                <input type="hidden" name="excluded" value="{{if .AutoSSLExcluded}}false{{else}}true{{end}}">
+                <button class="btn btn-ghost btn-small" type="submit">{{if .AutoSSLExcluded}}Include{{else}}Exclude{{end}}</button>
+              </form>
+              {{end}}
+              <a class="btn btn-ghost btn-small" href="{{$.Viewer.Base}}/sites/{{.SiteID}}/ssl">Manage</a>
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted small">No domains found. Add a site to automatically enqueue AutoSSL.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

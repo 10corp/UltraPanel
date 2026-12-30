@@ -1,0 +1,412 @@
+version: 1
+
+# Server-profile presets -> enabled module capability flags.
+profiles:
+  full_stack:
+    modules: [core, web, db, mail, dns, cve_trivy, cve_wp]
+  web_only:
+    modules: [core, web, db, cve_trivy, cve_wp]
+  mail_only:
+    # Caddy remains active internally for Auto-SSL + Webmail, without full hosting stack.
+    modules: [core, mail, ssl_edge, cve_trivy]
+  dns_only:
+    modules: [core, dns]
+
+# ==============================================================================
+# ADMIN & RESELLER SIDEBAR — Roles: admin, reseller
+# Handlers prefix /r automatically for resellers when rendering routes.
+# Items marked hidden: true are still enforced by RequireGate on detail routes
+# without adding non-sidebar links to <aside>.
+# ==============================================================================
+admin_sidebar:
+  - group: core
+    label: Core Infrastructure
+    items:
+      - id: admin.dashboard
+        label: Dashboard
+        route: /
+        roles: [admin, reseller]
+        permission: admin.dashboard.read
+        requires_all: [core]
+      - id: admin.nodes
+        label: Nodes & cluster
+        route: /nodes
+        roles: [admin]
+        permission: server.nodes.read
+        requires_all: [core]
+      - id: admin.plans
+        label: Packages & features
+        route: /plans
+        roles: [admin, reseller]
+        permission: accounts.packages.manage
+        requires_all: [core]
+      - id: admin.users
+        label: Accounts
+        route: /accounts
+        roles: [admin, reseller]
+        permission: accounts.users.manage
+        requires_all: [core]
+      - id: admin.resellers
+        label: Resellers
+        route: /resellers
+        roles: [admin]
+        permission: accounts.resellers.manage
+        requires_all: [core]
+      - id: admin.migrations
+        label: Account Transfers & Imports
+        route: /accounts
+        roles: [admin]
+        permission: accounts.migrate.run
+        requires_any: [web, mail, db]
+        hidden: true
+
+  - group: hosting
+    label: Hosting & Services
+    items:
+      - id: admin.sites
+        label: Sites & SSL
+        route: /sites
+        roles: [admin, reseller]
+        permission: web.sites.read
+        requires_all: [web]
+      - id: admin.app_runtimes
+        label: Apps & runtimes
+        route: /apps
+        roles: [admin, reseller]
+        permission: web.sites.read
+        requires_all: [web]
+      - id: admin.git
+        label: Git deploy
+        route: /git
+        roles: [admin, reseller]
+        permission: web.sites.read
+        requires_all: [web]
+      - id: admin.wordpress
+        label: WordPress
+        route: /wordpress
+        roles: [admin, reseller]
+        permission: web.sites.read
+        requires_all: [web, db]
+      - id: admin.databases
+        label: Databases
+        route: /databases
+        roles: [admin, reseller]
+        permission: db.list.read
+        requires_all: [db]
+      - id: admin.dns_zones
+        label: DNS zones
+        route: /dns
+        roles: [admin, reseller]
+        permission: dns.zones.manage
+        requires_all: [dns]
+      - id: admin.dns_providers
+        label: DNS providers
+        route: /dns/providers
+        roles: [admin, reseller]
+        permission: dns.providers.manage
+        requires_any: [dns, web]
+      - id: admin.dns_cluster
+        label: DNS cluster
+        route: /dns/cluster
+        roles: [admin]
+        permission: cluster.manage
+        requires_all: [dns]
+      - id: admin.mail_domains
+        label: Mail
+        route: /mail
+        roles: [admin, reseller]
+        permission: mail.domains.manage
+        requires_all: [mail]
+      - id: admin.mail_queue
+        label: Mail queue
+        route: /mail/queue
+        roles: [admin]
+        permission: mail.queue.manage
+        requires_all: [mail]
+      - id: admin.backups
+        label: Backups
+        route: /backups
+        roles: [admin]
+        permission: backups.server.manage
+        requires_all: [core]
+      - id: admin.backups_restore
+        label: Account Backup & Restore
+        route: /backups
+        roles: [admin, reseller]
+        permission: backups.restore.run
+        requires_any: [web, db, mail]
+        hidden: true
+      - id: admin.ssl
+        label: SSL Status
+        route: /ssl
+        roles: [admin, reseller]
+        permission: security.ssl.manage
+        requires_any: [web, ssl_edge, mail]
+      - id: admin.cve_scanner
+        label: Malware & CVE Scanner
+        route: /accounts
+        roles: [admin, reseller]
+        permission: security.scanner.manage
+        requires_any: [cve_trivy, cve_wp]
+        hidden: true
+      - id: admin.web
+        label: Account Web Settings
+        route: /accounts
+        roles: [admin, reseller]
+        permission: web.sites.read
+        requires_all: [web]
+        hidden: true
+      - id: admin.files
+        label: Account File Manager
+        route: /accounts
+        roles: [admin, reseller]
+        permission: web.sites.read
+        requires_all: [web]
+        hidden: true
+      - id: admin.sftp
+        label: Account SFTP & SSH
+        route: /accounts
+        roles: [admin, reseller]
+        permission: accounts.users.manage
+        requires_all: [web]
+        hidden: true
+      - id: admin.terminal
+        label: Account Web Terminal
+        route: /accounts
+        roles: [admin, reseller]
+        permission: accounts.users.manage
+        requires_all: [web]
+        hidden: true
+      - id: admin.cron
+        label: Account Cron Jobs
+        route: /accounts
+        roles: [admin, reseller]
+        permission: web.sites.read
+        requires_all: [web]
+        hidden: true
+
+  - group: security_ops
+    label: Security & Operations
+    items:
+      - id: admin.firewall
+        label: Firewall & CrowdSec
+        route: /firewall
+        roles: [admin]
+        permission: security.firewall.write
+        requires_all: [core]
+        step_up_auth: true
+      - id: admin.monitor
+        label: System monitor
+        route: /monitor
+        roles: [admin]
+        permission: monitoring.logs.read
+        requires_all: [core]
+        step_up_auth: true
+      - id: admin.integrations
+        label: Hooks & alerts
+        route: /integrations
+        roles: [admin]
+        permission: panel.integrations.manage
+        requires_all: [core]
+      - id: admin.billing
+        label: Billing API
+        route: /billing
+        roles: [admin, reseller]
+        permission: panel.billing.manage
+        requires_all: [core]
+        step_up_auth: true
+      - id: admin.branding
+        label: Branding & system
+        route: /branding
+        roles: [admin]
+        permission: panel.branding.write
+        requires_all: [core]
+        step_up_auth: true
+      - id: admin.profile
+        label: Server profile & modules
+        route: /server/profile
+        roles: [admin]
+        permission: server.profile.write
+        requires_all: [core]
+        step_up_auth: true
+      - id: admin.updates
+        label: System & updates
+        route: /server/updates
+        roles: [admin]
+        permission: server.updates.run
+        requires_all: [core]
+        step_up_auth: true
+      - id: admin.logs
+        label: Audit log
+        route: /audit
+        roles: [admin]
+        permission: monitoring.logs.read
+        requires_all: [core]
+
+  - group: developer
+    label: Developer & Account
+    items:
+      - id: admin.api_docs
+        label: API & OpenAPI
+        route: /api-docs
+        roles: [admin, reseller]
+        permission: panel.integrations.manage
+        requires_all: [core]
+      - id: admin.security
+        label: Sign-in & security
+        route: /security
+        roles: [admin, reseller]
+        permission: admin.dashboard.read
+        requires_all: [core]
+
+# ==============================================================================
+# CUSTOMER SIDEBAR — Role: user (or admin/reseller impersonating)
+# ==============================================================================
+user_sidebar:
+  - group: overview
+    label: Overview
+    items:
+      - id: user.dashboard
+        label: Overview
+        route: /my
+        roles: [user]
+        permission: user.dashboard.read
+        requires_all: [core]
+
+  - group: websites
+    label: Web & Apps
+    items:
+      - id: user.sites
+        label: Sites & SSL
+        route: /my/sites
+        roles: [user]
+        permission: user.sites.manage
+        requires_all: [web]
+        feature_flag: custom_vhosts
+      - id: user.apps
+        label: Apps & runtimes
+        route: /my/apps
+        roles: [user]
+        permission: user.sites.manage
+        requires_all: [web]
+        feature_flag: custom_vhosts
+      - id: user.git
+        label: Git deploy
+        route: /my/git
+        roles: [user]
+        permission: user.git.manage
+        requires_all: [web]
+        feature_flag: git_deploy
+      - id: user.wordpress
+        label: WordPress
+        route: /my/wordpress
+        roles: [user]
+        permission: user.wp.manage
+        requires_all: [web, db]
+        feature_flag: wp_manager
+      - id: user.web
+        label: Web server & cache
+        route: /my/web
+        roles: [user]
+        permission: user.webconfigs.write
+        requires_all: [web]
+        feature_flag: custom_vhosts
+      - id: user.ssl
+        label: SSL Status
+        route: /my/ssl
+        roles: [user]
+        permission: user.ssl.manage
+        requires_any: [web, ssl_edge, mail]
+
+  - group: files
+    label: Files & Terminal
+    items:
+      - id: user.files
+        label: File manager
+        route: /my/files
+        roles: [user]
+        permission: user.files.manage
+        requires_all: [web]
+        feature_flag: filemanager
+      - id: user.sftp
+        label: SFTP & SSH
+        route: /my/sftp
+        roles: [user]
+        permission: user.ftp.manage
+        requires_all: [web]
+        feature_flag: ftp_access
+      - id: user.terminal
+        label: Web terminal
+        route: /my/terminal
+        roles: [user]
+        permission: user.terminal.exec
+        requires_all: [web]
+        feature_flag: web_terminal
+
+  - group: data_mail_ops
+    label: Data, Mail & Ops
+    items:
+      - id: user.databases
+        label: Databases
+        route: /my/databases
+        roles: [user]
+        permission: user.db.manage
+        requires_all: [db]
+        feature_flag: phpmyadmin
+      - id: user.dns
+        label: DNS zones
+        route: /my/dns
+        roles: [user]
+        permission: user.dns.manage
+        requires_all: [dns]
+        feature_flag: dns_editor
+      - id: user.dns_providers
+        label: DNS providers
+        route: /my/dns/providers
+        roles: [user]
+        permission: user.dns.manage
+        requires_any: [dns, web]
+        feature_flag: dns_editor
+      - id: user.mail
+        label: Mail
+        route: /my/mail
+        roles: [user]
+        permission: user.mail.manage
+        requires_all: [mail]
+        feature_flag: imap_import
+      - id: user.cron
+        label: Cron jobs
+        route: /my/cron
+        roles: [user]
+        permission: user.cron.manage
+        requires_all: [web]
+        feature_flag: cron_jobs
+      - id: user.backups
+        label: Backups
+        route: /my/backups
+        roles: [user]
+        permission: user.backups.restore
+        requires_any: [web, db, mail]
+        feature_flag: self_service_backups
+      - id: user.malware
+        label: Malware & scans
+        route: /my/malware
+        roles: [user]
+        permission: user.security.alerts
+        requires_any: [cve_trivy, cve_wp]
+
+  - group: account
+    label: Account & API
+    items:
+      - id: user.api_docs
+        label: API & OpenAPI
+        route: /my/api-docs
+        roles: [user]
+        permission: user.logs.read
+        requires_all: [core]
+      - id: user.security
+        label: Sign-in & security
+        route: /my/security
+        roles: [user]
+        permission: user.security.auth
+        requires_all: [core]

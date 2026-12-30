@@ -1,0 +1,158 @@
+{{define "monitor_live"}}
+<div id="monitor-live-panel" class="stack" hx-get="/monitor/partial?node={{.SelectedNode}}" hx-swap="outerHTML" hx-trigger="every 10s">
+  {{if .HasMetrics}}
+  <section class="stats" aria-label="Server Resources">
+    <article class="stat">
+      <div class="metric-head">
+        <span class="badge {{.Metrics.LoadBadge}}">Load</span>
+        <span class="muted small">Uptime {{.Metrics.UptimeText}}</span>
+      </div>
+      <div class="stat-label">System Load (1m / 5m / 15m)</div>
+      <div class="stat-value">{{.Metrics.LoadLine}}</div>
+      <div class="stat-sub">Auto threshold: {{.AutoLoadThreshold}}</div>
+    </article>
+
+    <article class="stat">
+      <div class="metric-head">
+        <span class="badge {{.Metrics.CPUBadge}}">CPU</span>
+      </div>
+      <div class="stat-label">Processor Usage</div>
+      <div class="stat-value">{{.Metrics.CPULine}}</div>
+      <div class="stat-sub">Alert threshold: {{.Policy.CPUThresholdPct}}%</div>
+    </article>
+
+    <article class="stat">
+      <div class="metric-head">
+        <span class="badge {{.Metrics.MemBadge}}">RAM</span>
+      </div>
+      <div class="stat-label">Memory Usage</div>
+      <div class="stat-value">{{.Metrics.MemLine}}</div>
+      <div class="stat-sub">{{.Metrics.MemDetail}}</div>
+    </article>
+
+    <article class="stat">
+      <div class="metric-head">
+        <span class="badge {{.Metrics.RootBadge}}">Storage</span>
+      </div>
+      <div class="stat-label">Root Filesystem (/)</div>
+      <div class="stat-value">{{.Metrics.RootLine}}</div>
+      <div class="stat-sub">{{.Metrics.RootDetail}}</div>
+    </article>
+
+    <article class="stat">
+      <div class="metric-head">
+        <span class="badge {{.Metrics.TenantBadge}}">Tenants</span>
+      </div>
+      <div class="stat-label">Tenant Storage (/srv/tenants)</div>
+      <div class="stat-value">{{.Metrics.TenantLine}}</div>
+      <div class="stat-sub">{{.Metrics.TenantDetail}}</div>
+    </article>
+
+    <article class="stat">
+      <div class="metric-head">
+        <span class="badge {{.Metrics.TmpBadge}}">/tmp</span>
+      </div>
+      <div class="stat-label">Temporary Storage (/tmp)</div>
+      <div class="stat-value">{{.Metrics.TmpLine}}</div>
+      <div class="stat-sub">{{.Metrics.TmpDetail}}</div>
+    </article>
+  </section>
+  {{end}}
+
+  <section class="card stack">
+    <div class="actions-spread">
+      <div>
+        <h2>Monitored Services &amp; Auto-Repair{{with .SelectedHost}} — <span class="mono">{{.}}</span>{{end}}</h2>
+        <p class="muted small">When any enabled UltraPanel service stops unexpectedly, Watchdog automatically restarts it and alerts configured channels.</p>
+      </div>
+      <form method="post" action="/monitor/check">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="node" value="{{$.SelectedNode}}">
+        <button class="btn btn-primary btn-small" type="submit" {{if not $.Recent}}disabled{{end}}>Run Watchdog Check Now</button>
+      </form>
+    </div>
+
+    {{if .Services}}
+    <table class="table compact">
+      <thead>
+        <tr>
+          <th>Service</th>
+          <th>Unit</th>
+          <th>Category</th>
+          <th>Status</th>
+          <th>PID / Memory</th>
+          <th>Repairs</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {{range .Services}}
+        <tr>
+          <td>
+            <div class="strong">{{.Label}}</div>
+            {{with .LastError}}<div class="muted small">{{.}}</div>{{end}}
+          </td>
+          <td class="mono small">{{.Unit}}</td>
+          <td><span class="tag">{{.Category}}</span></td>
+          <td><span class="badge {{.BadgeClass}}">{{.ActiveState}} ({{.SubState}})</span></td>
+          <td class="small">{{if .MainPID}}{{.MainPID}} · {{.MemoryText}}{{else}}—{{end}}</td>
+          <td class="small">{{.RepairCount}}{{with .LastRepairAt}}<div class="muted small">{{.}}</div>{{end}}</td>
+          <td class="actions">
+            <form method="post" action="/monitor/service">
+              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+              <input type="hidden" name="node" value="{{$.SelectedNode}}">
+              <input type="hidden" name="unit" value="{{.Unit}}">
+              <input type="hidden" name="action" value="restart">
+              <button class="btn btn-small btn-ghost" type="submit" {{if not $.Recent}}disabled{{end}}>Restart</button>
+            </form>
+            {{if eq .ActiveState "active"}}
+            <form method="post" action="/monitor/service" hx-confirm="Stop {{.Label}} ({{.Unit}})? Watchdog pauses auto-repair for manually stopped services.">
+              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+              <input type="hidden" name="node" value="{{$.SelectedNode}}">
+              <input type="hidden" name="unit" value="{{.Unit}}">
+              <input type="hidden" name="action" value="stop">
+              <button class="btn btn-small btn-danger" type="submit" {{if not $.Recent}}disabled{{end}}>Stop</button>
+            </form>
+            {{else}}
+            <form method="post" action="/monitor/service">
+              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+              <input type="hidden" name="node" value="{{$.SelectedNode}}">
+              <input type="hidden" name="unit" value="{{.Unit}}">
+              <input type="hidden" name="action" value="start">
+              <button class="btn btn-small btn-primary" type="submit" {{if not $.Recent}}disabled{{end}}>Start</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No service telemetry available yet for this node.</p>
+    {{end}}
+  </section>
+
+  <section class="card stack">
+    <h2>Recent Auto-Repairs &amp; Resource Alerts</h2>
+    {{if .Incidents}}
+    <table class="table compact">
+      <thead><tr><th>Time</th><th>Node</th><th>Severity</th><th>Target</th><th>Summary &amp; Action</th><th>Outcome</th></tr></thead>
+      <tbody>
+      {{range .Incidents}}
+        <tr>
+          <td class="muted small">{{short .OccurredAt}}</td>
+          <td class="mono small">{{.Hostname}}</td>
+          <td><span class="badge {{if eq .Severity "critical"}}badge-offline{{else if eq .Severity "warning"}}badge-enrolling{{else}}badge-ready{{end}}">{{.Severity}}</span></td>
+          <td><code>{{.Target}}</code></td>
+          <td class="small">{{.Summary}}{{with .RepairAction}}<div class="muted small">Action: <code>{{.}}</code></div>{{end}}</td>
+          <td>{{if .Repaired}}<span class="badge badge-ready">Repaired</span>{{else}}<span class="badge badge-enrolling">Alerted</span>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">No watchdog incidents or auto-repairs recorded yet.</p>
+    {{end}}
+  </section>
+</div>
+{{end}}

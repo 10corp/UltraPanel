@@ -1,0 +1,164 @@
+{{define "content"}}
+{{with .Data}}
+<div class="actions-spread page-head">
+  <p class="muted small"><a href="{{.DNSURL}}">DNS</a> / Providers</p>
+  <a class="btn btn-ghost btn-small" href="{{.DNSURL}}">Back to DNS Zones</a>
+</div>
+
+<div class="stack">
+<section class="card stack">
+  <div class="actions-spread">
+    <div>
+      <h2>Built-in Default DNS · UltraPanel Local PowerDNS</h2>
+      <p class="muted small">Authoritative PowerDNS (PostgreSQL <code>gpgsql</code> + REST API) is always installed and ready out of the box with zero external API keys required.</p>
+      {{with .Nameservers}}<p class="muted small">Cluster Name Servers: <span class="mono">{{join . ", "}}</span></p>{{end}}
+    </div>
+    <div>
+      {{if .DefaultIsExternal}}
+      <span class="badge badge-enrolling">Available (Override: {{.DefaultName}})</span>
+      {{else}}
+      <span class="badge badge-ready">Active Default</span>
+      {{end}}
+    </div>
+  </div>
+</section>
+
+<div class="grid-main-side">
+  <section class="card stack">
+    <h2>Configured External DNS Providers</h2>
+    <p class="muted small">Connect per-site, reseller, or global cloud DNS providers. Credentials are encrypted with AES-256-GCM at rest and masked on display.</p>
+    {{if .Profiles}}
+    <div class="stack">
+      {{range .Profiles}}
+      <article class="card stack-tight">
+        <div class="actions-spread">
+          <div>
+            <strong>{{.DisplayName}}</strong>
+            <span class="tag">{{.Provider}}</span>
+            {{if .IsDefault}}<span class="badge badge-ready">Default</span>{{end}}
+            {{if eq .Status "active"}}<span class="badge badge-ready">active</span>{{else}}<span class="badge badge-offline">error</span>{{end}}
+            <span class="muted small"> · Scope: {{if .OwnerLabel}}{{.OwnerLabel}}{{else}}{{.OwnerScope}}{{end}} · {{.InUseCount}} in use</span>
+          </div>
+          <div class="row">
+            <form method="post" action="{{$.Viewer.Base}}/dns/providers/{{.ID}}/test">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <button class="btn btn-small btn-ghost" type="submit">Test</button>
+            </form>
+            {{if not .IsDefault}}
+            <form method="post" action="{{$.Viewer.Base}}/dns/providers/{{.ID}}/default">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <button class="btn btn-small btn-ghost" type="submit">Set Default</button>
+            </form>
+            {{end}}
+            <form method="post" action="{{$.Viewer.Base}}/dns/providers/{{.ID}}/delete" hx-confirm="Delete DNS provider profile {{.DisplayName}}? Linked sites will fall back safely to the active default.">
+              <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+              <button class="btn btn-small btn-danger" type="submit">Delete</button>
+            </form>
+          </div>
+        </div>
+        <div class="muted small">
+          {{if .KeyHint}}Secret: <span class="mono">{{.KeyHint}}</span>{{end}}
+          {{range $k, $v := .Config}}{{if $v}} · {{$k}}=<span class="mono">{{$v}}</span>{{end}}{{end}}
+        </div>
+        {{with .LastError}}<p class="small err-text">{{trunc . 160}}</p>{{end}}
+        <details>
+          <summary class="small muted">Rotate Secret / Edit Config</summary>
+          <form method="post" action="{{$.Viewer.Base}}/dns/providers/{{.ID}}/rotate" class="stack-tight">
+            <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+            <label>Display Name <input name="display_name" maxlength="80" value="{{.DisplayName}}"></label>
+            {{$prof := .}}
+            {{range $.Data.Catalog}}
+              {{if eq .ID $prof.Provider}}
+                {{range .Fields}}
+                <label>{{.Label}}
+                  {{if eq .Kind "secret"}}
+                  <input type="password" name="field_{{.Name}}" autocomplete="new-password" placeholder="{{index $prof.MaskedSecrets .Name}} (leave blank to keep existing)">
+                  {{else if eq .Kind "select"}}
+                  <select name="field_{{.Name}}">
+                    {{$cur := index $prof.Config .Name}}
+                    {{range .Options}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}
+                  </select>
+                  {{else if eq .Kind "bool"}}
+                  {{$cur := index $prof.Config .Name}}
+                  <select name="field_{{.Name}}">
+                    <option value="false" {{if ne $cur "true"}}selected{{end}}>No</option>
+                    <option value="true" {{if eq $cur "true"}}selected{{end}}>Yes</option>
+                  </select>
+                  {{else}}
+                  <input type="{{if eq .Kind "url"}}url{{else}}text{{end}}" name="field_{{.Name}}" value="{{index $prof.Config .Name}}" placeholder="{{.Placeholder}}">
+                  {{end}}
+                </label>
+                {{end}}
+              {{end}}
+            {{end}}
+            <button class="btn btn-small btn-primary" type="submit">Save &amp; Rotate</button>
+          </form>
+        </details>
+      </article>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="muted">No external DNS profiles configured yet — all zones currently use <strong>Built-in Local PowerDNS</strong>. Add any cloud DNS or RFC 2136 provider on the right to override globally, per reseller, or per site.</p>
+    {{end}}
+  </section>
+
+  <section class="card stack">
+    <h2>Connect DNS Provider</h2>
+    <p class="muted small">Choose a provider below to enter API credentials. Supports per-site overrides and automatic ACME DNS-01 SSL (including wildcard <code>*.domain</code>).</p>
+    {{range .Catalog}}
+    <details class="stack-tight">
+      <summary class="strong">{{.DisplayName}} <span class="muted small">· {{.Description}}</span></summary>
+      <form method="post" action="{{$.Viewer.Base}}/dns/providers" class="stack-tight">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <input type="hidden" name="provider" value="{{.ID}}">
+        <label>Profile Name
+          <input name="display_name" required maxlength="80" placeholder="{{.DisplayName}} Production">
+        </label>
+        {{if not $.Viewer.Account}}
+        <div class="row-2">
+          <label>Scope
+            <select name="owner_scope">
+              {{if $.Viewer.IsAdmin}}<option value="admin">Server Default / Admin</option>{{else}}<option value="reseller">Reseller (All My Accounts)</option>{{end}}
+              {{if $.Data.Accounts}}<option value="account">Specific Customer Account</option>{{end}}
+            </select>
+          </label>
+          {{if $.Data.Accounts}}
+          <label>Customer Account <span class="muted small">(when Account scoped)</span>
+            <select name="account_id">
+              <option value="">-- Optional --</option>
+              {{range $.Data.Accounts}}<option value="{{.ID}}">{{.Username}} ({{.Email}})</option>{{end}}
+            </select>
+          </label>
+          {{end}}
+        </div>
+        {{end}}
+        {{range .Fields}}
+        <label>{{.Label}}{{if not .Required}} <span class="muted small">(optional)</span>{{end}}
+          {{if eq .Kind "secret"}}
+          <input type="password" name="field_{{.Name}}" {{if .Required}}required{{end}} autocomplete="new-password" placeholder="{{.Placeholder}}">
+          {{else if eq .Kind "select"}}
+          <select name="field_{{.Name}}">
+            {{$def := .Default}}
+            {{range .Options}}<option value="{{.}}" {{if eq . $def}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+          {{else if eq .Kind "bool"}}
+          <select name="field_{{.Name}}">
+            <option value="false" {{if ne .Default "true"}}selected{{end}}>No</option>
+            <option value="true" {{if eq .Default "true"}}selected{{end}}>Yes</option>
+          </select>
+          {{else}}
+          <input type="{{if eq .Kind "url"}}url{{else}}text{{end}}" name="field_{{.Name}}" {{if .Required}}required{{end}} value="{{.Default}}" placeholder="{{.Placeholder}}">
+          {{end}}
+          {{with .Help}}<span class="muted small">{{.}}</span>{{end}}
+        </label>
+        {{end}}
+        <label class="check"><input type="checkbox" name="is_default"> Make default for inherited zones in this scope</label>
+        <button class="btn btn-primary btn-small" type="submit">Save {{.DisplayName}} Profile</button>
+      </form>
+    </details>
+    {{end}}
+  </section>
+</div>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,23 @@
+# Installed by setup.sh as /etc/caddy/Caddyfile.
+# Caddy is the public web entry point (:80/:443 sites, :2082/:2083 client panel,
+# :2086/:2087 admin panel, :2095/:2096 webmail). Panel/webmail listeners live in
+# /etc/caddy/conf.d/*.caddy; site vhosts and global fallback live in /etc/caddy/ultrapanel.
+{
+	admin 127.0.0.1:2019
+	log {
+		output file /var/log/caddy/caddy.log {
+			roll_size 100mb
+			roll_keep 10
+		}
+		format json
+	}
+	crowdsec {
+		api_url http://127.0.0.1:8080
+		api_key {$CROWDSEC_BOUNCER_KEY}
+		ticker_interval 10s
+	}
+}
+
+import /etc/caddy/conf.d/*.caddy
+import /etc/caddy/ultrapanel/global.caddy
+import /etc/caddy/ultrapanel/sites/*.caddy

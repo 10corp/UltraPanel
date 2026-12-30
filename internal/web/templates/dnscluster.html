@@ -1,0 +1,87 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <div class="actions-spread">
+        <h2>Secondary DNS Cluster Peers</h2>
+        <form method="post" action="/dns/cluster/sync">
+          <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+          <button class="btn btn-small btn-primary" type="submit">Sync &amp; Notify Zones</button>
+        </form>
+      </div>
+      {{if .Peers}}
+      <table class="table">
+        <thead><tr><th>Name</th><th>IPv4 : Port</th><th>TSIG Key</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {{range .Peers}}
+          <tr>
+            <td class="strong">{{.Name}}</td>
+            <td class="mono">{{.IPv4}}:{{.Port}}</td>
+            <td class="mono small">{{if .TSIGName}}{{.TSIGName}} ({{.TSIGAlgo}}){{else}}IP ACL{{end}}</td>
+            <td>{{if .Enabled}}<span class="badge badge-ready">enabled</span>{{else}}<span class="badge">off</span>{{end}}</td>
+            <td>
+              <form method="post" action="/dns/cluster/{{.ID}}/delete" hx-confirm="Remove secondary peer {{.Name}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No secondary BIND9/CoreDNS peers added yet.</p>
+      {{end}}
+
+      <details>
+        <summary class="small">Generated BIND9 <code>cluster-peers.conf</code> Preview</summary>
+        <pre class="code">{{.Conf}}</pre>
+      </details>
+    </section>
+
+    <section class="card stack">
+      <h2>Reusable Zone Templates</h2>
+      {{if .Templates}}
+      <table class="table compact">
+        <thead><tr><th>Name</th><th>Records</th></tr></thead>
+        <tbody>
+        {{range .Templates}}
+          <tr>
+            <td class="strong">{{.Name}}</td>
+            <td class="mono small">{{len .Records}} template record(s)</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No custom DNS templates saved.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Add Secondary DNS Peer</h2>
+      <form method="post" action="/dns/cluster" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        <label>Peer Name <input name="name" required placeholder="ns2-eu-west"></label>
+        <div class="row-2">
+          <label>IPv4 Address <input name="ipv4" required placeholder="198.51.100.20"></label>
+          <label>Port <input name="port" type="number" value="53"></label>
+        </div>
+        <label>TSIG Key Name <span class="muted small">(optional)</span> <input name="tsig_key_name" placeholder="axfr-ns2"></label>
+        <label>TSIG Algorithm
+          <select name="tsig_algo">
+            <option value="hmac-sha256" selected>hmac-sha256</option>
+            <option value="hmac-sha512">hmac-sha512</option>
+          </select>
+        </label>
+        <label>TSIG Secret <span class="muted small">(encrypted at rest)</span> <input name="tsig_secret" type="password" autocomplete="new-password"></label>
+        <button class="btn btn-primary" type="submit">Add Peer</button>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

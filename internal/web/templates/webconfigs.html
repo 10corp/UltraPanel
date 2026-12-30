@@ -1,0 +1,158 @@
+{{define "content"}}
+{{with .Data}}
+{{$csrf := $.Viewer.CSRF}}{{$base := .BaseURL}}
+{{$uid := .TargetUID}}{{if not $uid}}{{$uid = .Account.UID}}{{end}}
+{{$sid := .SiteID}}
+<div class="bar mb-1">
+  <div>
+    <p class="muted small">Account <span class="strong">{{.Account.Username}}</span>{{with .SiteName}} · Site <span class="strong">{{.}}</span>{{end}} (<code>t{{$uid}}</code>) ·
+      Engine: <span class="strong">{{if .LockedWebServer}}{{.LockedWebServer}}{{else}}rootless up-web{{end}}</span></p>
+  </div>
+  <div class="actions-row">
+    {{if gt (len .Sites) 1}}
+    <form method="get" action="{{$base}}" class="actions-row">
+      <select name="site" aria-label="Select website container">
+        {{range .Sites}}<option value="{{.ID}}" {{if eq .ID $.Data.SiteID}}selected{{end}}>{{.Name}} (t{{.UID}})</option>{{end}}
+      </select>
+      <button class="btn btn-ghost btn-small" type="submit">Switch site</button>
+    </form>
+    {{end}}
+    <a class="btn btn-ghost" href="{{.BackURL}}">Back to Web Server</a>
+  </div>
+</div>
+
+{{if .ValidationFailed}}
+<div class="alert alert-error stack" role="alert">
+  <div>
+    {{if .Restored}}
+      <span class="strong">Invalid configuration rejected (exit code {{.ValidationExitCode}}) — previous working config was automatically restored.</span>
+    {{else}}
+      <span class="strong">Baseline configuration failed validation (exit code {{.ValidationExitCode}}) — aborted cleanly without touching live files.</span>
+    {{end}}
+    {{with .BackupPath}}<span class="small muted"> Backup: <code>{{.}}</code></span>{{end}}
+  </div>
+  {{with .ValidationOutput}}
+  <pre class="code" tabindex="0">{{.}}</pre>
+  {{end}}
+</div>
+{{end}}
+
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack" aria-labelledby="h-editor">
+      <div class="bar">
+        <h2 id="h-editor">{{if .SelectedFile}}Edit <code>{{.SelectedFile}}</code>{{else}}New config file{{end}}</h2>
+        <span class="badge badge-ready">flock + openRoot + -t</span>
+      </div>
+      <form method="post" action="{{$base}}/save" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$csrf}}">
+        {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+        <label>Filename (<code>*.conf</code> inside tenant container <code>sites/</code>)
+          <input name="filename" required maxlength="125" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.conf"
+                 spellcheck="false" autocapitalize="off" placeholder="custom-vhost.conf" value="{{.SelectedFile}}">
+        </label>
+        <label>Configuration directives
+          <textarea name="content" rows="18" spellcheck="false" required
+                    placeholder="# Write valid Nginx or Apache directives here">{{.Content}}</textarea>
+        </label>
+        <div class="row">
+          <button class="btn btn-primary" type="submit">Validate &amp; Save</button>
+        </div>
+      </form>
+      {{if .SelectedFile}}
+      <form method="post" action="{{$base}}/delete" hx-confirm="Delete {{.SelectedFile}}? A backup copy is saved outside sites/ before full config validation runs.">
+        <input type="hidden" name="csrf_token" value="{{$csrf}}">
+        {{if .SiteID}}<input type="hidden" name="site" value="{{.SiteID}}">{{end}}
+        <input type="hidden" name="filename" value="{{.SelectedFile}}">
+        <button class="btn btn-danger" type="submit">Delete {{.SelectedFile}}</button>
+      </form>
+      {{end}}
+    </section>
+
+    <section class="card stack" aria-labelledby="h-revs">
+      <h2 id="h-revs">Revision &amp; Audit History</h2>
+      {{if .Revisions}}
+      <div class="table-wrap">
+        <table class="table compact">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>File</th>
+              <th>Action</th>
+              <th>Actor</th>
+              <th>Result</th>
+              <th>Backup</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Revisions}}
+            <tr>
+              <td class="small mono nowrap">{{.Timestamp}}</td>
+              <td class="mono small">{{.TargetFile}}</td>
+              <td>{{.Action}}</td>
+              <td class="small">{{.Actor}}</td>
+              <td>
+                <span class="badge {{if eq .Result "ok"}}badge-ready{{else}}badge-offline{{end}}">{{.Result}}</span>
+                {{if ne .ExitCode 0}}<span class="small muted">(exit {{.ExitCode}})</span>{{end}}
+              </td>
+              <td class="small mono wrap">{{.BackupPath}}</td>
+              <td class="right">
+                {{if .BackupPath}}
+                <form method="post" action="{{$base}}/rollback" hx-confirm="Restore backup {{.Id}} for {{.TargetFile}} and gracefully reload?">
+                  <input type="hidden" name="csrf_token" value="{{$csrf}}">
+                  {{if $.Data.SiteID}}<input type="hidden" name="site" value="{{$.Data.SiteID}}">{{end}}
+                  <input type="hidden" name="revision_id" value="{{.Id}}">
+                  <input type="hidden" name="filename" value="{{.TargetFile}}">
+                  <button class="btn btn-small" type="submit">Rollback</button>
+                </form>
+                {{end}}
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="muted small">No saved revisions recorded yet.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <aside class="stack">
+    <section class="card stack" aria-labelledby="h-files">
+      <div class="bar">
+        <h2 id="h-files">Site Configs (<code>.conf</code>)</h2>
+        <a class="btn btn-small btn-ghost" href="{{$base}}{{if $sid}}?site={{urlquery $sid}}{{end}}">New file</a>
+      </div>
+      {{if .Files}}
+      <ul class="stack">
+        {{range .Files}}
+        <li class="row-between">
+          <div>
+            <a class="strong mono" href="{{$base}}?file={{urlquery .Name}}{{if $sid}}&amp;site={{urlquery $sid}}{{end}}">{{.Name}}</a>
+            <div class="muted small">{{.SizeBytes}} B · <code>{{.Sha256}}</code></div>
+          </div>
+          {{if eq .Name $.Data.SelectedFile}}<span class="badge badge-ready">active</span>{{end}}
+        </li>
+        {{end}}
+      </ul>
+      {{else}}
+      <p class="muted small">No <code>.conf</code> files found in this website's container <code>sites/</code> directory yet.</p>
+      {{end}}
+    </section>
+
+    <section class="card stack" aria-labelledby="h-safety">
+      <h2 id="h-safety">Transactional Safeguards</h2>
+      <ul class="small muted stack">
+        <li>Serialized per-tenant kernel <code>flock</code> prevents concurrent edit/delete collisions.</li>
+        <li>Baseline full container <code>-t</code> check must pass before any edit or deletion starts.</li>
+        <li>SHA-256 backups stored in <code>/var/backups/webconfig/t{{$uid}}/</code> outside active include paths.</li>
+        <li>Same-directory atomic staging with <code>restorecon</code> keeps SELinux labels intact.</li>
+        <li>Graceful reload (<code>HUP</code>/<code>USR1</code>) + health check with instant auto-rollback on failure.</li>
+      </ul>
+    </section>
+  </aside>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,83 @@
+{{define "content"}}
+{{with .Data}}
+<div class="grid-main-side">
+  <div class="stack">
+    <section class="card stack">
+      <h2>Git Repositories</h2>
+      <p class="muted small">Bare Git metadata stays outside <code>public_html</code> under <code>~/.ultrapanel-git</code> so <code>.git</code> is never exposed publicly.</p>
+      {{if .Repos}}
+      <table class="table">
+        <thead><tr><th>Repository</th><th>Branch / Target</th><th>Last Commit</th><th></th></tr></thead>
+        <tbody>
+        {{range .Repos}}
+          <tr>
+            <td>
+              <div class="strong">{{.Name}} <span class="tag">{{.DeployMode}}</span></div>
+              <div class="mono small muted wrap">{{.RepoURL}}</div>
+            </td>
+            <td class="mono small">{{.Branch}} → ~/{{.DeployDir}}{{if .Domain}} ({{.Domain}}){{end}}</td>
+            <td class="small">
+              {{if .LastCommit}}<code>{{.LastCommit}}</code>{{else}}<span class="muted">not deployed</span>{{end}}
+              {{with .LastStatus}}<div class="muted small wrap">{{.}}</div>{{end}}
+            </td>
+            <td class="actions">
+              <form method="post" action="{{$.Viewer.Base}}/git/{{.ID}}/deploy">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-primary" type="submit">Pull &amp; Deploy</button>
+              </form>
+              <form method="post" action="{{$.Viewer.Base}}/git/{{.ID}}/delete" hx-confirm="Remove Git config {{.Name}}?">
+                <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+                <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="muted">No Git repositories configured yet.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <h2>Connect Git Repository</h2>
+      {{if or .Accounts $.Viewer.Account}}
+      <form method="post" action="{{$.Viewer.Base}}/git" class="stack">
+        <input type="hidden" name="csrf_token" value="{{$.Viewer.CSRF}}">
+        {{if not $.Viewer.Account}}
+        <label>Account
+          <select name="account" required>
+            {{range .Accounts}}<option value="{{.ID}}">{{.Username}} ({{.Node}})</option>{{end}}
+          </select>
+        </label>
+        {{end}}
+        <label>Site <span class="muted small">(optional — pre-fills deploy folder)</span>
+          <select name="site_id">
+            <option value="">Custom folder in tenant home</option>
+            {{range .Sites}}<option value="{{.ID}}">{{.Name}} (~/{{.Docroot}})</option>{{end}}
+          </select>
+        </label>
+        <label>Repository Name <input name="name" required pattern="[A-Za-z0-9._-]+" placeholder="my-site"></label>
+        <label>Git URL <span class="muted small">(https://, ssh://, or git@...)</span>
+          <input name="repo_url" required placeholder="https://github.com/user/repo.git">
+        </label>
+        <div class="row-2">
+          <label>Branch <input name="branch" value="main"></label>
+          <label>Deploy Mode
+            <select name="deploy_mode">
+              <option value="auto" selected>Automatic (webhook)</option>
+              <option value="manual">Manual only</option>
+            </select>
+          </label>
+        </div>
+        <label>Deploy Directory <input name="deploy_dir" value="public_html"></label>
+        <button class="btn btn-primary" type="submit">Add Repository</button>
+      </form>
+      {{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

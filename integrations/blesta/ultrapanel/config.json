@@ -1,0 +1,20 @@
+{
+    "version": "1.0.0",
+    "name": "Ultrapanel.name",
+    "description": "Ultrapanel.description",
+    "authors": [
+        {
+            "name": "UltraPanel",
+            "url": "https://github.com/10corp/ultrapanel"
+        }
+    ],
+    "service": {
+        "name_key": "ultrapanel_username"
+    },
+    "module": {
+        "row": "Ultrapanel.module_row",
+        "rows": "Ultrapanel.module_row_plural",
+        "group": "Ultrapanel.module_group",
+        "row_key": "server_name"
+    }
+}
