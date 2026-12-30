@@ -201,6 +201,9 @@ func (s PHPSettings) ValidateForScope(scope string, planMemoryMB int, isAdmin bo
 	if s.MaxInputVars != 0 && (s.MaxInputVars < 100 || s.MaxInputVars > 50000) {
 		return invalid("php max_input_vars %d (must be 100..50000)", s.MaxInputVars)
 	}
+	if strings.ContainsAny(s.Timezone, "\r\n\x00;") {
+		return invalid("php timezone %q", s.Timezone)
+	}
 	if tz := strings.TrimSpace(s.Timezone); tz != "" && !reTimezone.MatchString(tz) {
 		return invalid("php timezone %q", s.Timezone)
 	}
@@ -250,12 +253,7 @@ func ParsePHPSizeMB(raw string) (int, string, error) {
 	unit := strings.ToUpper(m[2])
 	switch unit {
 	case "":
-		// Raw bytes or bare MB when small: treat as bytes if >= 1048576, else invalid/ambiguous unless K/M/G
-		if n < 1048576 {
-			return 0, "", invalid("php size %q must include K, M, or G suffix", raw)
-		}
-		mb := n / (1024 * 1024)
-		return mb, strconv.Itoa(mb) + "M", nil
+		return 0, "", invalid("php size %q must include K, M, or G suffix", raw)
 	case "K":
 		mb := max(1, (n+1023)/1024)
 		return mb, strconv.Itoa(n) + "K", nil
@@ -455,11 +453,13 @@ func layerToDirectives(s PHPSettings) map[string]string {
 	if s.MaxInputVars != 0 {
 		out["max_input_vars"] = strconv.Itoa(s.MaxInputVars)
 	}
-	if s.Timezone != "" {
-		out["date.timezone"] = s.Timezone
+	if tz := strings.TrimSpace(s.Timezone); tz != "" {
+		out["date.timezone"] = tz
 	}
 	if s.DisplayErrors {
 		out["display_errors"] = "On"
+	} else if s.AllowURLFopen != nil {
+		out["display_errors"] = "Off"
 	}
 	if s.AllowURLFopen != nil {
 		out["allow_url_fopen"] = s.AllowFopenFlag()

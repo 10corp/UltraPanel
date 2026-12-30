@@ -148,7 +148,7 @@ func (p Paths) RenderPHPConfForSite(a Account, s *Site, version string) ([]byte,
 		return nil, err
 	}
 	if s != nil {
-		if err := s.PHPIni.ValidateForScope(PHPScopeSite, a.MemoryMB, false); err != nil {
+		if err := s.PHPIni.ValidateForScope(PHPScopeSite, a.MemoryMB, true); err != nil {
 			return nil, err
 		}
 	}
@@ -182,7 +182,7 @@ func (p Paths) RenderPHPINIFiles(a Account, s *Site, version string, basePHPIni 
 		return nil, nil, err
 	}
 	if s != nil {
-		if err := s.PHPIni.ValidateForScope(PHPScopeSite, a.MemoryMB, false); err != nil {
+		if err := s.PHPIni.ValidateForScope(PHPScopeSite, a.MemoryMB, true); err != nil {
 			return nil, nil, err
 		}
 	}

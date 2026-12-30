@@ -302,7 +302,11 @@ func (s *Service) ApplySystemUpdate(ctx context.Context, req *agentv1.ApplySyste
 			m.mu.Unlock()
 		}()
 		dry := m.DryRun || s.dryRunMode()
-		stackMgr := updater.DefaultStackManager(m.HTTPClient, logPath)
+		dlClient := m.HTTPClient
+		if dlClient == nil {
+			dlClient = updater.NewDownloadHTTPClient()
+		}
+		stackMgr := updater.DefaultStackManager(dlClient, logPath)
 		upgradeStack := m.UpgradeStack
 		refreshContainers := m.RefreshRootfs
 		restartContainers := m.RestartTenants
@@ -333,7 +337,7 @@ func (s *Service) ApplySystemUpdate(ctx context.Context, req *agentv1.ApplySyste
 			StatePath:               statePath,
 			LockPath:                lockPath,
 			LogPath:                 logPath,
-			HTTPClient:              m.HTTPClient,
+			HTTPClient:              dlClient,
 			DryRun:                  dry,
 			InstallRPM:              m.InstallRPM,
 			UpgradeStack:            upgradeStack,

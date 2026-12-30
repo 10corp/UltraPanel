@@ -92,7 +92,9 @@ func TestUpgradeHostStackAndNeedsRestartingOrdering(t *testing.T) {
 			if name == "needs-restarting" {
 				return CmdResult{Stdout: strings.Join([]string{
 					"ultrapanel-api.service",
-					"caddy.service",
+					"ultrapanel-upcp.service",
+					"user@100001.service",
+					"NetworkManager.service",
 					"postgresql-19.service",
 					"pdns.service",
 					"ultrapanel-agent.service",

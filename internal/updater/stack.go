@@ -4,9 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha512"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -92,10 +96,20 @@ type StackManager struct {
 	GPGKeyPath    string
 }
 
+// NewDownloadHTTPClient returns an HTTP client with connect/TLS/header timeouts
+// and no fixed overall body timeout so multi-hundred-MB tarballs and RPMs finish cleanly under ctx.
+func NewDownloadHTTPClient() *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DialContext = (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	tr.TLSHandshakeTimeout = 15 * time.Second
+	tr.ResponseHeaderTimeout = 60 * time.Second
+	return &http.Client{Transport: tr}
+}
+
 // DefaultStackManager returns a production-configured StackManager writing to logPath.
 func DefaultStackManager(cl *http.Client, logPath string) *StackManager {
 	if cl == nil {
-		cl = &http.Client{Timeout: 60 * time.Second}
+		cl = NewDownloadHTTPClient()
 	}
 	if logPath == "" {
 		logPath = DefaultUpdateLogPath
@@ -277,11 +291,15 @@ func (m *StackManager) discoverRuntimeTargets() []runtimeTarget {
 		}
 	}
 	if m.ValkeyRootDir != "" {
-		if st, err := os.Stat(m.ValkeyRootDir); err == nil && st.IsDir() {
+		valkeyDest := m.ValkeyRootDir
+		if resolved, err := filepath.EvalSymlinks(filepath.Join(m.ValkeyRootDir, "current")); err == nil {
+			valkeyDest = resolved
+		}
+		if st, err := os.Stat(valkeyDest); err == nil && st.IsDir() {
 			out = append(out, runtimeTarget{
 				Kind:     "valkey",
 				Version:  "latest",
-				DestDir:  m.ValkeyRootDir,
+				DestDir:  valkeyDest,
 				TarName:  "localhost_ultrapanel_valkey_latest.tar.gz",
 				ImageTag: "localhost/ultrapanel/valkey:latest",
 			})
@@ -392,11 +410,13 @@ func (m *StackManager) pullAndExportImage(ctx context.Context, channel, repoBase
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("fetch %s: HTTP %d", tarURL, resp.StatusCode)
 	}
+	const maxTarBytes = int64(2) << 30
 	f, err := os.OpenFile(tarPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(f, io.LimitReader(resp.Body, 2<<30))
+	h := sha512.New()
+	n, copyErr := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxTarBytes+1))
 	closeErr := f.Close()
 	if copyErr != nil {
 		return copyErr
@@ -404,13 +424,12 @@ func (m *StackManager) pullAndExportImage(ctx context.Context, channel, repoBase
 	if closeErr != nil {
 		return closeErr
 	}
-
-	gotBytes, err := os.ReadFile(tarPath)
-	if err != nil {
-		return err
+	if n > maxTarBytes {
+		return fmt.Errorf("fetch %s: archive exceeds %d byte safety limit", rt.TarName, maxTarBytes)
 	}
-	if err := VerifySHA512Bytes(gotBytes, []byte(wantHex+"  "+rt.TarName+"\n"), rt.TarName); err != nil {
-		return fmt.Errorf("verify pulled image %s: %w", rt.TarName, err)
+	gotHex := hex.EncodeToString(h.Sum(nil))
+	if subtle.ConstantTimeCompare([]byte(strings.ToLower(strings.TrimSpace(wantHex))), []byte(gotHex)) != 1 {
+		return fmt.Errorf("verify pulled image %s: sha512 mismatch (got %s, want %s)", rt.TarName, gotHex, wantHex)
 	}
 
 	r := m.runner()
@@ -473,7 +492,7 @@ func (m *StackManager) runtimeNeedsRebuild(ctx context.Context, rt runtimeTarget
 		q := r.Run(ctx, "rpm", "--root", rt.DestDir, "-q", "--qf", "%{name}-%{evr}.%{arch}", rt.PrimaryPkg)
 		if q.Err == nil && strings.TrimSpace(q.Stdout) != "" {
 			inst := strings.TrimSpace(q.Stdout)
-			rq := r.Run(ctx, "dnf", "-q", "--setopt=reposdir="+tempRepos, "--releasever="+elVer, "--disablerepo=remi*",
+			rq := r.Run(ctx, "dnf", "-q", "--refresh", "--setopt=reposdir="+tempRepos, "--releasever="+elVer, "--disablerepo=remi*",
 				"repoquery", "--latest-limit=1", "--qf", "%{name}-%{evr}.%{arch}", rt.PrimaryPkg)
 			if rq.Err == nil {
 				latest := lastNonEmptyLine(rq.Stdout)
@@ -585,12 +604,15 @@ func (m *StackManager) rebuildAndExportRuntime(ctx context.Context, rt runtimeTa
 		return err
 	}
 	r := m.runner()
-	args := []string{"build"}
+	args := []string{"build", "--no-cache"}
 	if _, err := os.Stat(filepath.Join(m.YumReposDir, "ultrapanel.repo")); err == nil {
 		args = append(args, "-v", filepath.Join(m.YumReposDir, "ultrapanel.repo")+":/etc/yum.repos.d/ultrapanel.repo:ro")
 	}
 	if _, err := os.Stat("/etc/pki/rpm-gpg"); err == nil {
 		args = append(args, "-v", "/etc/pki/rpm-gpg:/etc/pki/rpm-gpg:ro")
+	}
+	if st, err := os.Stat("/etc/pki/ultrapanel"); err == nil && st.IsDir() {
+		args = append(args, "-v", "/etc/pki/ultrapanel:/etc/pki/ultrapanel:ro")
 	}
 	exRepo := "no"
 	if _, err := os.Stat(filepath.Join(m.YumReposDir, "ultrapanel.repo")); err == nil {
@@ -604,12 +626,12 @@ func (m *StackManager) rebuildAndExportRuntime(ctx context.Context, rt runtimeTa
 		if q := r.Run(ctx, "rpm", "--root", rt.DestDir, "-q", "ultrapanel-php"+tag); q.Err == nil {
 			cf = "Containerfile.php-repo"
 			args = append(args, "--build-arg", "TAG="+tag, "--build-arg", "EXCLUSIVE_REPO="+exRepo)
-		} else if q2 := r.Run(ctx, "rpm", "--root", rt.DestDir, "-q", "php"+rt.Version+"-php-fpm"); q2.Err == nil {
-			cf = "Containerfile.openpanel-php"
-			args = append(args, "--build-arg", "VERSION="+rt.Version)
-		} else if rt.Version == "8.4" {
+		} else if rt.Version == "8.4" && r.Run(ctx, "rpm", "--root", rt.DestDir, "-q", "php8.4-php-fpm").Err == nil {
 			cf = "Containerfile"
 			args = append(args, "--build-arg", "TAG=84")
+		} else if !m.hasRPMDatabase(rt.DestDir) {
+			cf = "Containerfile.openpanel-php"
+			args = append(args, "--pull=newer", "--build-arg", "VERSION="+rt.Version)
 		} else {
 			return fmt.Errorf("unable to determine Containerfile source for %s", rt.DestDir)
 		}
@@ -724,8 +746,10 @@ func (m *StackManager) exportImageRootfs(ctx context.Context, imageTag, destDir,
 		_ = os.RemoveAll(newDir)
 		return err
 	}
-	_ = os.RemoveAll(oldDir)
-	_ = r.Run(ctx, "restorecon", "-R", destDir)
+	// Preserve oldDir across running containers until RestartUpdatedTenantContainers rolls them over.
+	if rRes := r.Run(ctx, "restorecon", "-R", destDir); rRes.Err != nil {
+		AppendLog(m.LogPath, "WARN: restorecon "+destDir+": "+rRes.Combined)
+	}
 	return nil
 }
 
@@ -734,16 +758,14 @@ type restartTarget struct {
 	Unit string
 }
 
-// RestartUpdatedTenantContainers scans rootless Quadlet definitions under /etc/containers/systemd/users
-// and performs a rolling systemd try-restart ONLY for active tenant services whose Rootfs matches refreshedRoots.
+// RestartUpdatedTenantContainers scans rootless Quadlet definitions under /etc/containers/systemd/users,
+// performs a rolling systemd try-restart ONLY for active tenant services whose Rootfs matches refreshedRoots,
+// and removes deferred .old staging directories once containers have moved onto the updated rootfs.
 func (m *StackManager) RestartUpdatedTenantContainers(ctx context.Context, refreshedRoots []string) error {
 	if len(refreshedRoots) == 0 {
 		return nil
 	}
 	targets := findTenantUnitsMatchingRoots(m.QuadletDir, refreshedRoots)
-	if len(targets) == 0 {
-		return nil
-	}
 	r := m.runner()
 	var errs []string
 	for _, t := range targets {
@@ -759,6 +781,14 @@ func (m *StackManager) RestartUpdatedTenantContainers(ctx context.Context, refre
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}
+	for _, rt := range refreshedRoots {
+		clean := filepath.Clean(strings.TrimSpace(rt))
+		if clean != "" && clean != "." && clean != "/" {
+			if rerr := os.RemoveAll(clean + ".old"); rerr != nil {
+				AppendLog(m.LogPath, "WARN: remove "+clean+".old: "+rerr.Error())
+			}
+		}
+	}
 	return nil
 }
 
@@ -766,11 +796,14 @@ func findTenantUnitsMatchingRoots(quadletDir string, refreshedRoots []string) []
 	if quadletDir == "" {
 		quadletDir = DefaultQuadletUsersDir
 	}
-	wantRoots := make(map[string]bool, len(refreshedRoots))
+	wantRoots := make(map[string]bool, len(refreshedRoots)*2)
 	for _, rt := range refreshedRoots {
 		clean := filepath.Clean(strings.TrimSpace(rt))
 		if clean != "" && clean != "." && clean != "/" {
 			wantRoots[clean] = true
+			if resolved, err := filepath.EvalSymlinks(clean); err == nil && resolved != "" {
+				wantRoots[filepath.Clean(resolved)] = true
+			}
 		}
 	}
 	uidEnts, err := os.ReadDir(quadletDir)
@@ -799,11 +832,19 @@ func findTenantUnitsMatchingRoots(quadletDir string, refreshedRoots []string) []
 			if err != nil {
 				continue
 			}
-			if rootfs := parseQuadletRootfs(b); rootfs != "" && wantRoots[rootfs] {
-				out = append(out, restartTarget{
-					UID:  uint32(uid64),
-					Unit: strings.TrimSuffix(fe.Name(), ".container") + ".service",
-				})
+			if rootfs := parseQuadletRootfs(b); rootfs != "" {
+				match := wantRoots[rootfs]
+				if !match {
+					if resolved, err := filepath.EvalSymlinks(rootfs); err == nil {
+						match = wantRoots[filepath.Clean(resolved)]
+					}
+				}
+				if match {
+					out = append(out, restartTarget{
+						UID:  uint32(uid64),
+						Unit: strings.TrimSuffix(fe.Name(), ".container") + ".service",
+					})
+				}
 			}
 		}
 	}
@@ -861,6 +902,21 @@ func (m *StackManager) RestartOutdatedHostServices(ctx context.Context) error {
 }
 
 func parseNeedsRestartingServices(out string) []string {
+	allowedHostServices := map[string]bool{
+		"postgresql-19.service": true,
+		"mysqld.service":        true,
+		"valkey.service":        true,
+		"crowdsec.service":      true,
+		"pdns.service":          true,
+		"vinyl.service":         true,
+		"caddy.service":         true,
+		"nginx.service":         true,
+		"httpd.service":         true,
+		"postfix.service":       true,
+		"dovecot.service":       true,
+		"rspamd.service":        true,
+		"clamd@scan.service":    true,
+	}
 	seen := map[string]bool{}
 	var svcs []string
 	sc := bufio.NewScanner(strings.NewReader(out))
@@ -869,12 +925,8 @@ func parseNeedsRestartingServices(out string) []string {
 		if svc == "" || strings.HasPrefix(svc, "#") {
 			continue
 		}
-		// Never restart panel-api or panel-agent early here; ApplyChannelUpdate handles them cleanly in final stage.
-		switch svc {
-		case "ultrapanel-api.service", "ultrapanel-agent.service", "dbus.service", "dbus-broker.service", "systemd-journald.service", "systemd-logind.service", "sshd.service":
-			continue
-		}
-		if !strings.HasSuffix(svc, ".service") {
+		// Restart only known UltraPanel host daemons; never terminate ultrapanel-upcp, user@uid, NetworkManager, or systemd core units.
+		if !allowedHostServices[svc] {
 			continue
 		}
 		if !seen[svc] {

@@ -414,10 +414,10 @@ func (a Account) Validate() error {
 	if _, err := MCSLevel(a.UID); err != nil {
 		return err
 	}
-	if err := a.PHPIni.ValidateForScope(PHPScopeGlobal, a.MemoryMB, false); err != nil {
+	if err := a.PHPIni.ValidateForScope(PHPScopeGlobal, a.MemoryMB, true); err != nil {
 		return err
 	}
-	if err := a.PHPCLISettings.ValidateForScope(PHPScopeCLI, a.MemoryMB, false); err != nil {
+	if err := a.PHPCLISettings.ValidateForScope(PHPScopeCLI, a.MemoryMB, true); err != nil {
 		return err
 	}
 	if len(a.PlatformPHPGlobal) > 0 {

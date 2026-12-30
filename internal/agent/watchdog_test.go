@@ -126,6 +126,30 @@ func TestWatchdogAutoRepairsStoppedServicesAndRespectsAdminStop(t *testing.T) {
 		t.Fatalf("watchdog must not auto-restart manually stopped service caddy: %v", runner.restarts)
 	}
 
+	// Persistence: manualStopped survives panel-agent restart.
+	wReload := &NodeWatchdog{
+		Runner:     runner,
+		StateDir:   dir,
+		TenantRoot: dir,
+		RootPath:   dir,
+		TmpPath:    dir,
+		NodeID:     "node-1",
+		Hostname:   "web1.example.com",
+	}
+	if _, err := wReload.RunCheck(context.Background(), nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(runner.restarts, "restart:caddy") {
+		t.Fatalf("watchdog must preserve manual stop across agent restart: %v", runner.restarts)
+	}
+
+	// Reject stopping critical control-plane / SSH units.
+	for _, crit := range []string{"ultrapanel-agent", "ultrapanel-api", "sshd"} {
+		if _, _, err := w.ManageService(context.Background(), crit, "stop"); err == nil {
+			t.Fatalf("expected stop rejection for critical unit %s", crit)
+		}
+	}
+
 	// Reject arbitrary non-allowlisted systemd units cleanly.
 	if _, _, err := w.ManageService(context.Background(), "systemd-journald", "stop"); err == nil {
 		t.Fatal("expected non-allowlisted service rejection")
@@ -177,9 +201,22 @@ func TestCleanupExpiredTmpPreservesSocketsAndRuntimeDirs(t *testing.T) {
 	defer ln.Close()
 	_ = os.Chtimes(sockPath, oldTime, oldTime)
 
+	outsideDir := t.TempDir()
+	outsideFile := filepath.Join(outsideDir, "host-old.txt")
+	if err := os.WriteFile(outsideFile, []byte("keep-outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(outsideFile, oldTime, oldTime)
+	if err := os.Symlink(outsideDir, filepath.Join(tmpDir, "escape-link")); err != nil {
+		t.Fatal(err)
+	}
+
 	removed, freed := cleanupExpiredTmp(tmpDir, 24*time.Hour, now)
 	if removed != 1 || freed == 0 {
 		t.Fatalf("expected 1 old file removed with freed > 0, got removed=%d freed=%d", removed, freed)
+	}
+	if _, err := os.Stat(outsideFile); err != nil {
+		t.Fatal("symlinked outside directory must never be traversed or cleaned")
 	}
 	if _, err := os.Stat(oldFile); !os.IsNotExist(err) {
 		t.Fatal("stale regular temp file should have been removed")
@@ -198,14 +235,21 @@ func TestCleanupExpiredTmpPreservesSocketsAndRuntimeDirs(t *testing.T) {
 func TestHighLoadPHPPoolMitigation(t *testing.T) {
 	qDir := t.TempDir()
 	uDir := filepath.Join(qDir, "100001")
+	uDir2 := filepath.Join(qDir, "100002")
 	if err := os.MkdirAll(uDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(uDir2, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(uDir, "up-php-fpm-84.container"), []byte("[Container]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(uDir2, "up-php-fpm-84.container"), []byte("[Container]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	runner := &fakeWatchdogRunner{
-		psOutput: "1234 php-fpm 98.5\n",
+		psOutput: "100001 1234 php-fpm 98.5\n100002 5678 php-fpm 0.2\n",
 	}
 	w := &NodeWatchdog{
 		Runner:     runner,
@@ -218,8 +262,8 @@ func TestHighLoadPHPPoolMitigation(t *testing.T) {
 	if ev == nil || ev.GetAlertType() != "system.load" || !ev.GetRepaired() {
 		t.Fatalf("expected repaired system.load event, got %+v", ev)
 	}
-	if len(runner.userRuns) != 1 || !slices.Contains(runner.userRuns[0], "up-php-fpm-84.service") {
-		t.Fatalf("expected tenant PHP pool restart, got %v", runner.userRuns)
+	if !strings.Contains(ev.GetRepairAction(), "t100001/up-php-fpm-84.service") || strings.Contains(ev.GetRepairAction(), "t100002") {
+		t.Fatalf("expected only runaway tenant t100001 restarted, got action %q (runs=%v)", ev.GetRepairAction(), runner.userRuns)
 	}
 }
 

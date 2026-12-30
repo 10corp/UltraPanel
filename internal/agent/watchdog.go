@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -102,12 +103,14 @@ type NodeWatchdog struct {
 	DryRun     bool
 	Log        *slog.Logger
 
+	sweepMu        sync.Mutex
 	mu             sync.Mutex
 	policy         *agentv1.WatchdogPolicy
 	policyLoaded   bool
 	policyWake     chan struct{}
 	events         []*agentv1.WatchdogEvent
 	eventsLoaded   bool
+	manualLoaded   bool
 	manualStopped  map[string]bool
 	repairHistory  map[string][]time.Time
 	lastRepairAt   map[string]time.Time
@@ -206,6 +209,19 @@ func (w *NodeWatchdog) initLocked() {
 			}
 		}
 	}
+	if !w.manualLoaded && w.StateDir != "" {
+		w.manualLoaded = true
+		if raw, err := os.ReadFile(filepath.Join(w.StateDir, "watchdog-manual-stopped.json")); err == nil {
+			var stopped map[string]bool
+			if json.Unmarshal(raw, &stopped) == nil {
+				for k, v := range stopped {
+					if v {
+						w.manualStopped[k] = true
+					}
+				}
+			}
+		}
+	}
 }
 
 func (w *NodeWatchdog) runner() WatchdogRunner {
@@ -282,7 +298,7 @@ func (w *NodeWatchdog) SetPolicy(p *agentv1.WatchdogPolicy) {
 	}
 	w.policy = cp
 	if w.StateDir != "" {
-		b, _ := json.Marshal(persistedWatchdogPolicy{
+		if b, merr := json.Marshal(persistedWatchdogPolicy{
 			Enabled:            cp.Enabled,
 			AutoRepair:         cp.AutoRepair,
 			CheckIntervalSec:   cp.CheckIntervalSec,
@@ -292,8 +308,11 @@ func (w *NodeWatchdog) SetPolicy(p *agentv1.WatchdogPolicy) {
 			DiskThresholdPct:   cp.DiskThresholdPct,
 			TmpThresholdPct:    cp.TmpThresholdPct,
 			TmpCleanupAgeHours: cp.TmpCleanupAgeHours,
-		})
-		_ = writeState(filepath.Join(w.StateDir, "watchdog-policy.json"), b)
+		}); merr != nil {
+			w.log().Warn("marshal watchdog policy failed", "err", merr)
+		} else if werr := writeState(filepath.Join(w.StateDir, "watchdog-policy.json"), b); werr != nil {
+			w.log().Warn("persist watchdog policy failed", "err", werr)
+		}
 	}
 	wake := w.policyWake
 	w.mu.Unlock()
@@ -357,6 +376,9 @@ func (w *NodeWatchdog) CollectStatus(ctx context.Context) *agentv1.GetMonitorSta
 // RunCheck inspects services, load, CPU, RAM, storage, and /tmp, performs repairs when repair=true,
 // records deduplicated events, and returns updated telemetry plus newly triggered events.
 func (w *NodeWatchdog) RunCheck(ctx context.Context, override *agentv1.WatchdogPolicy, repair bool) (*agentv1.RunWatchdogCheckResponse, error) {
+	w.sweepMu.Lock()
+	defer w.sweepMu.Unlock()
+
 	if override != nil {
 		w.SetPolicy(override)
 	}
@@ -549,56 +571,90 @@ func (w *NodeWatchdog) handleTmpPressure(res *agentv1.SystemResourcesSnapshot, p
 }
 
 // cleanupExpiredTmp removes stale regular files and empty temp subdirectories older than maxAge
-// while strictly preserving active sockets, FIFOs, systemd-private namespaces, X11, tmux, and podman runtime dirs.
+// using os.OpenRoot + O_NOFOLLOW + device-boundary checks so symlinks in /tmp cannot be followed or escaped.
 func cleanupExpiredTmp(tmpDir string, maxAge time.Duration, now time.Time) (removed int, freed uint64) {
-	cutoff := now.Add(-maxAge)
-	ents, err := os.ReadDir(tmpDir)
+	linfo, err := os.Lstat(tmpDir)
+	if err != nil || linfo.Mode()&os.ModeSymlink != 0 || !linfo.IsDir() {
+		return 0, 0
+	}
+	rootSys, ok := linfo.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, 0
+	}
+	rootDev := rootSys.Dev
+	root, err := os.OpenRoot(tmpDir)
 	if err != nil {
 		return 0, 0
 	}
-	var walk func(dir string, depth int)
-	walk = func(dir string, depth int) {
-		entries, err := os.ReadDir(dir)
+	defer root.Close()
+
+	cutoff := now.Add(-maxAge)
+	var walk func(relDir string, depth int)
+	walk = func(relDir string, depth int) {
+		dirFile, err := root.OpenFile(relDir, os.O_RDONLY|unix.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 		if err != nil {
+			return
+		}
+		dstat, serr := dirFile.Stat()
+		entries, rerr := dirFile.ReadDir(-1)
+		_ = dirFile.Close()
+		if serr != nil || rerr != nil {
+			return
+		}
+		if dsys, ok := dstat.Sys().(*syscall.Stat_t); !ok || dsys.Dev != rootDev {
 			return
 		}
 		for _, e := range entries {
 			name := e.Name()
+			if name == "." || name == ".." || strings.ContainsRune(name, '/') {
+				continue
+			}
 			if depth == 0 && isProtectedTmpTopEntry(name) {
 				continue
 			}
-			full := filepath.Join(dir, name)
-			info, err := os.Lstat(full)
-			if err != nil {
+			if e.Type()&os.ModeSymlink != 0 {
+				continue
+			}
+			rel := name
+			if relDir != "." {
+				rel = path.Join(relDir, name)
+			}
+			info, lerr := root.Lstat(rel)
+			if lerr != nil {
 				continue
 			}
 			mode := info.Mode()
-			if mode&os.ModeSocket != 0 || mode&os.ModeNamedPipe != 0 || mode&os.ModeDevice != 0 {
+			if mode&os.ModeSymlink != 0 || mode&os.ModeSocket != 0 || mode&os.ModeNamedPipe != 0 || mode&os.ModeDevice != 0 {
 				continue
 			}
 			if info.IsDir() {
+				if sys, ok := info.Sys().(*syscall.Stat_t); !ok || sys.Dev != rootDev {
+					continue
+				}
 				if depth < 4 {
-					walk(full, depth+1)
+					walk(rel, depth+1)
 				}
 				if info.ModTime().Before(cutoff) {
-					sub, serr := os.ReadDir(full)
-					if serr == nil && len(sub) == 0 {
-						_ = os.Remove(full)
+					if subDir, oerr := root.OpenFile(rel, os.O_RDONLY|unix.O_DIRECTORY|syscall.O_NOFOLLOW, 0); oerr == nil {
+						sub, subErr := subDir.ReadDir(-1)
+						_ = subDir.Close()
+						if subErr == nil && len(sub) == 0 {
+							_ = root.Remove(rel)
+						}
 					}
 				}
 				continue
 			}
 			if mode.IsRegular() && info.ModTime().Before(cutoff) {
 				sz := uint64(max(0, int(info.Size())))
-				if os.Remove(full) == nil {
+				if root.Remove(rel) == nil {
 					removed++
 					freed += sz
 				}
 			}
 		}
 	}
-	_ = ents
-	walk(tmpDir, 0)
+	walk(".", 0)
 	return removed, freed
 }
 
@@ -620,15 +676,26 @@ func isProtectedTmpTopEntry(name string) bool {
 func (w *NodeWatchdog) handleHighLoad(ctx context.Context, res *agentv1.SystemResourcesSnapshot, threshold float64, canRepair bool, now time.Time) *agentv1.WatchdogEvent {
 	r := w.runner()
 	topProcs := ""
-	if out, err := r.Output(ctx, "ps", "-eo", "pid=,comm=,pcpu=", "--sort=-pcpu"); err == nil {
+	var offendingUIDs []uint64
+	seenUID := map[uint64]bool{}
+	if out, err := r.Output(ctx, "ps", "-eo", "uid=,pid=,comm=,pcpu=", "--sort=-pcpu"); err == nil {
 		var top []string
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" {
-				top = append(top, strings.Join(strings.Fields(line), " "))
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
 			}
-			if len(top) >= 3 {
-				break
+			if len(top) < 3 {
+				top = append(top, strings.Join(fields, " "))
+			}
+			if len(fields) >= 4 {
+				uid, uerr := strconv.ParseUint(fields[0], 10, 32)
+				comm := strings.ToLower(fields[2])
+				pcpu, perr := strconv.ParseFloat(fields[3], 64)
+				if uerr == nil && uid >= 100000 && strings.Contains(comm, "php") && perr == nil && pcpu >= 25.0 && !seenUID[uid] {
+					seenUID[uid] = true
+					offendingUIDs = append(offendingUIDs, uid)
+				}
 			}
 		}
 		topProcs = strings.Join(top, "; ")
@@ -636,9 +703,9 @@ func (w *NodeWatchdog) handleHighLoad(ctx context.Context, res *agentv1.SystemRe
 
 	var action string
 	repaired := false
-	if canRepair && !w.DryRun {
-		// Safe mitigation: gracefully restart active runaway tenant PHP-FPM workers if PHP processes dominate CPU.
-		if reloaded := w.mitigateRunawayPHPPools(ctx, topProcs, now); len(reloaded) > 0 {
+	if canRepair && !w.DryRun && len(offendingUIDs) > 0 {
+		// Safe mitigation: gracefully restart active runaway PHP-FPM pools only for offending tenant UIDs.
+		if reloaded := w.mitigateRunawayPHPPools(ctx, offendingUIDs, now); len(reloaded) > 0 {
 			repaired = true
 			action = "restarted busy tenant PHP pools: " + strings.Join(reloaded, ", ")
 		}
@@ -656,15 +723,11 @@ func (w *NodeWatchdog) handleHighLoad(ctx context.Context, res *agentv1.SystemRe
 	return w.recordCooldownAlert("loadavg", "system.load", sev, "loadavg", summary, action, repaired, now)
 }
 
-func (w *NodeWatchdog) mitigateRunawayPHPPools(ctx context.Context, topProcs string, now time.Time) []string {
-	if !strings.Contains(strings.ToLower(topProcs), "php") {
+func (w *NodeWatchdog) mitigateRunawayPHPPools(ctx context.Context, offendingUIDs []uint64, now time.Time) []string {
+	if len(offendingUIDs) == 0 {
 		return nil
 	}
 	qDir := w.quadletDir()
-	uidEnts, err := os.ReadDir(qDir)
-	if err != nil {
-		return nil
-	}
 	w.mu.Lock()
 	w.initLocked()
 	lastMit := w.alertCooldowns["load-mitigate"]
@@ -677,15 +740,12 @@ func (w *NodeWatchdog) mitigateRunawayPHPPools(ctx context.Context, topProcs str
 
 	r := w.runner()
 	var restarted []string
-	for _, ue := range uidEnts {
-		if !ue.IsDir() {
+	for _, uid64 := range offendingUIDs {
+		if uid64 < 100000 {
 			continue
 		}
-		uid64, err := strconv.ParseUint(ue.Name(), 10, 32)
-		if err != nil || uid64 < 100000 {
-			continue
-		}
-		files, err := os.ReadDir(filepath.Join(qDir, ue.Name()))
+		uidName := strconv.FormatUint(uid64, 10)
+		files, err := os.ReadDir(filepath.Join(qDir, uidName))
 		if err != nil {
 			continue
 		}
@@ -695,6 +755,9 @@ func (w *NodeWatchdog) mitigateRunawayPHPPools(ctx context.Context, topProcs str
 				svcName := strings.TrimSuffix(name, ".container") + ".service"
 				user := fmt.Sprintf("t%d", uid64)
 				xdg := fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", uid64)
+				if r.Run(ctx, "runuser", "-u", user, "--", "env", xdg, "systemctl", "--user", "is-active", "--quiet", svcName) != nil {
+					continue
+				}
 				if r.Run(ctx, "runuser", "-u", user, "--", "env", xdg, "systemctl", "--user", "try-restart", svcName) == nil {
 					restarted = append(restarted, user+"/"+svcName)
 				}
@@ -740,8 +803,10 @@ func (w *NodeWatchdog) appendEvent(ev *agentv1.WatchdogEvent) *agentv1.WatchdogE
 		w.events = w.events[:200]
 	}
 	if w.StateDir != "" {
-		if raw, err := json.Marshal(w.events); err == nil {
-			_ = writeState(filepath.Join(w.StateDir, "watchdog-events.json"), raw)
+		if raw, err := json.Marshal(w.events); err != nil {
+			w.log().Warn("marshal watchdog events failed", "err", err)
+		} else if werr := writeState(filepath.Join(w.StateDir, "watchdog-events.json"), raw); werr != nil {
+			w.log().Warn("persist watchdog events failed", "err", werr)
 		}
 	}
 	w.mu.Unlock()
@@ -760,6 +825,9 @@ func (w *NodeWatchdog) ManageService(ctx context.Context, rawUnit, rawAction str
 	default:
 		return nil, "", fmt.Errorf("unsupported service action %q (allowed: start, stop, restart, reload)", rawAction)
 	}
+	if act == "stop" && (entry.Unit == "ultrapanel-agent" || entry.Unit == "ultrapanel-api" || entry.Unit == "sshd") {
+		return nil, "", fmt.Errorf("cannot stop critical unit %q from panel (use restart instead)", entry.Unit)
+	}
 	if act == "reload" && (entry.Unit == "ultrapanel-agent" || entry.Unit == "ultrapanel-api") {
 		act = "restart"
 	}
@@ -771,17 +839,28 @@ func (w *NodeWatchdog) ManageService(ctx context.Context, rawUnit, rawAction str
 	} else {
 		delete(w.manualStopped, entry.Unit)
 	}
+	if w.StateDir != "" {
+		if raw, merr := json.Marshal(w.manualStopped); merr == nil {
+			if werr := writeState(filepath.Join(w.StateDir, "watchdog-manual-stopped.json"), raw); werr != nil {
+				w.log().Warn("persist manual stopped services failed", "err", werr)
+			}
+		}
+	}
 	w.mu.Unlock()
 
 	if !w.DryRun {
 		r := w.runner()
+		var runErr error
 		if entry.Unit == "ultrapanel-agent" && act == "restart" {
-			_ = r.Run(ctx, "systemctl", "restart", "--no-block", entry.Unit)
-		} else if err := r.Run(ctx, "systemctl", act, entry.Unit); err != nil {
+			runErr = r.Run(ctx, "systemctl", "restart", "--no-block", entry.Unit)
+		} else {
+			runErr = r.Run(ctx, "systemctl", act, entry.Unit)
+		}
+		if runErr != nil {
 			w.mu.Lock()
-			w.lastErrors[entry.Unit] = err.Error()
+			w.lastErrors[entry.Unit] = runErr.Error()
 			w.mu.Unlock()
-			return nil, "", err
+			return nil, "", runErr
 		}
 	}
 

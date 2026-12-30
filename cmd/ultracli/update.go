@@ -894,7 +894,8 @@ func (c *apiClient) runUpdate(ctx context.Context, args []string) error {
 			return defaultRestartServices(rCtx)
 		}
 
-		stackMgr := updater.DefaultStackManager(c.httpClient(), *logFile)
+		dlClient := updater.NewDownloadHTTPClient()
+		stackMgr := updater.DefaultStackManager(dlClient, *logFile)
 		var upgradeStack func(context.Context, string) error
 		var refreshContainers func(context.Context, string, string, string) ([]string, error)
 		var restartContainers func(context.Context, []string) error
@@ -918,7 +919,7 @@ func (c *apiClient) runUpdate(ctx context.Context, args []string) error {
 			StatePath:               *stateFile,
 			LockPath:                *lockFile,
 			LogPath:                 *logFile,
-			HTTPClient:              c.httpClient(),
+			HTTPClient:              dlClient,
 			DryRun:                  *dryRun,
 			Migrate:                 migrateFn,
 			UpgradeStack:            upgradeStack,
