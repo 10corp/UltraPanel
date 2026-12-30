@@ -10,6 +10,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/10corp/ultrapanel/internal/netguard"
 )
 
 const (
@@ -83,7 +86,10 @@ func FetchWordfenceScannerFeed(ctx context.Context, client *http.Client, feedURL
 		feedURL = WordfenceScannerFeedURL
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 90 * 1e9}
+		if _, err := netguard.ValidatePublicURL(feedURL, false); err != nil {
+			return nil, err
+		}
+		client = netguard.NewPublicHTTPClient(90 * time.Second)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)
 	if err != nil {

@@ -409,16 +409,44 @@ type AuditEntry struct {
 	Details                                    any
 }
 
-func (db *DB) Audit(ctx context.Context, e AuditEntry) error {
-	details, err := json.Marshal(e.Details)
-	if err != nil || e.Details == nil {
+func normalizeAuditEntry(e AuditEntry) (AuditEntry, []byte) {
+	var detailsMap map[string]any
+	if e.Details != nil {
+		if raw, err := json.Marshal(e.Details); err == nil && len(raw) > 0 && raw[0] == '{' {
+			_ = json.Unmarshal(raw, &detailsMap)
+		}
+	}
+	if e.ActorID != "" && !reUUID.MatchString(e.ActorID) {
+		e.ActorID = ""
+	}
+	if e.TargetID != "" && !reUUID.MatchString(e.TargetID) {
+		if detailsMap == nil {
+			detailsMap = map[string]any{}
+		}
+		if _, exists := detailsMap["target_ref"]; !exists {
+			detailsMap["target_ref"] = e.TargetID
+		}
+		e.TargetID = ""
+	}
+	var details []byte
+	if detailsMap != nil {
+		details, _ = json.Marshal(detailsMap)
+	} else if e.Details != nil {
+		details, _ = json.Marshal(e.Details)
+	}
+	if len(details) == 0 {
 		details = []byte(`{}`)
 	}
+	return e, details
+}
+
+func (db *DB) Audit(ctx context.Context, e AuditEntry) error {
+	e, details := normalizeAuditEntry(e)
 	var ip *netip.Addr
 	if e.IP.IsValid() {
 		ip = &e.IP
 	}
-	_, err = db.Pool.Exec(ctx, `
+	_, err := db.Pool.Exec(ctx, `
 		INSERT INTO audit_log (actor_id, via, ip, action, target_kind, target_id, details)
 		VALUES (NULLIF($1, '')::uuid, $2, $3, $4, NULLIF($5, ''), NULLIF($6, '')::uuid, $7)`,
 		e.ActorID, e.Via, ip, e.Action, e.TargetKind, e.TargetID, details)

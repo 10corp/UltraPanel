@@ -82,6 +82,16 @@ func (s *Server) billing(h http.HandlerFunc) http.Handler {
 			jsonError(w, http.StatusForbidden, "This billing integration is turned off.")
 			return
 		}
+		if bi.ResellerID != "" {
+			if bi.ResellerStatus != "active" {
+				jsonError(w, http.StatusForbidden, "This reseller account is disabled.")
+				return
+			}
+			if !bi.ResellerAllowBillingAPI {
+				jsonError(w, http.StatusForbidden, "Billing API access is disabled on this reseller's package.")
+				return
+			}
+		}
 		if !bi.AllowsIP(clientIP(r)) {
 			jsonError(w, http.StatusForbidden, "Requests from this address aren't allowed for this integration.")
 			return

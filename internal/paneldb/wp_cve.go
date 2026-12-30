@@ -197,7 +197,7 @@ func wpVulnSitesTx(ctx context.Context, tx pgx.Tx, sc Scope, accountID string) (
 	rows, err := tx.Query(ctx, `
 		SELECT d.id::text, d.name, d.docroot, coalesce(d.php_version, ''), coalesce(d.unix_uid, a.unix_uid)
 		  FROM domains d JOIN accounts a ON a.id = d.account_id
-		 WHERE d.account_id = $1 AND d.kind IN ('primary','addon') AND d.deleted_at IS NULL
+		 WHERE d.account_id = $1 AND d.kind IN ('primary','addon','subdomain') AND d.deleted_at IS NULL
 		   AND coalesce(d.php_version, '') <> ''
 		   AND `+sc.where("d.account_id", 2)+`
 		 ORDER BY d.created_at, d.name`, append([]any{accountID}, sc.args()...)...)
@@ -251,7 +251,7 @@ func (db *DB) ListDueWPVulnAccounts(ctx context.Context, limit int) ([]WPVulnAcc
 			   AND a.wp_cve_scan_schedule IN ('daily', 'weekly')
 			   AND EXISTS (
 			       SELECT 1 FROM domains d
-			        WHERE d.account_id = a.id AND d.kind IN ('primary','addon')
+			        WHERE d.account_id = a.id AND d.kind IN ('primary','addon','subdomain')
 			          AND d.deleted_at IS NULL AND coalesce(d.php_version, '') <> ''
 			   )
 			   AND NOT EXISTS (
@@ -472,6 +472,9 @@ func (db *DB) SetWPVulnFindingStatus(ctx context.Context, sc Scope, accountID, f
 		return errors.New("finding status must be open or ignored")
 	}
 	return db.InScopedTx(ctx, sc, func(tx pgx.Tx) error {
+		if _, _, err := lockAccount(ctx, tx, sc, accountID); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE wp_vuln_findings
 			   SET status = $3, updated_at = now()

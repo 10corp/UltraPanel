@@ -121,9 +121,10 @@ func (db *DB) SaveWatchdogSettings(ctx context.Context, in WatchdogSettings, act
 			return err
 		}
 		return auditTx(ctx, tx, AuditEntry{
-			ActorID: actorID, Via: "ui", Action: "watchdog.settings.saved", TargetKind: "watchdog_settings", TargetID: "1",
+			ActorID: actorID, Via: "ui", Action: "watchdog.settings.saved", TargetKind: "watchdog_settings",
 			Details: map[string]any{
-				"enabled": in.Enabled, "auto_repair": in.AutoRepair,
+				"settings_id": 1,
+				"enabled":     in.Enabled, "auto_repair": in.AutoRepair,
 				"load_threshold": in.LoadThreshold, "tmp_threshold_pct": in.TmpThresholdPct,
 			},
 		})

@@ -1148,11 +1148,8 @@ func (db *DB) SaveCaptcha(ctx context.Context, c CaptchaSettings, seal Sealer, a
 }
 
 func auditTx(ctx context.Context, tx pgx.Tx, e AuditEntry) error {
-	details, err := json.Marshal(e.Details)
-	if err != nil || e.Details == nil {
-		details = []byte(`{}`)
-	}
-	_, err = tx.Exec(ctx, `
+	e, details := normalizeAuditEntry(e)
+	_, err := tx.Exec(ctx, `
 		INSERT INTO audit_log (actor_id, via, action, target_kind, target_id, details)
 		VALUES (NULLIF($1, '')::uuid, $2, $3, NULLIF($4, ''), NULLIF($5, '')::uuid, $6)`,
 		e.ActorID, e.Via, e.Action, e.TargetKind, e.TargetID, details)

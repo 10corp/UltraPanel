@@ -323,8 +323,8 @@ func (s *Server) monitorServiceActionWithStore(w http.ResponseWriter, r *http.Re
 		s.renderMonitorWithStore(w, r, store, http.StatusBadGateway, "", "Service action failed: "+err.Error())
 		return
 	}
-	s.audit(r, "monitor.service_action", "service", unit, map[string]any{
-		"node_id": nodeID, "action": action, "state": resp.GetService().GetActiveState(),
+	s.audit(r, "monitor.service_action", "service", "", map[string]any{
+		"unit": unit, "node_id": nodeID, "action": action, "state": resp.GetService().GetActiveState(),
 	})
 	msg := resp.GetMessage()
 	if msg == "" {

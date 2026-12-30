@@ -403,13 +403,13 @@ func lockResellerCatalogTx(ctx context.Context, tx pgx.Tx, resellerID string) (l
 	return pkg, nil
 }
 
-func validateResellerPlanTx(ctx context.Context, tx pgx.Tx, resellerID string, in PlanInput) error {
+func validateResellerPlanTx(ctx context.Context, tx pgx.Tx, resellerID string, in PlanInput) (lockedResellerPkg, error) {
 	pkg, err := lockResellerCatalogTx(ctx, tx, resellerID)
 	if err != nil {
-		return err
+		return pkg, err
 	}
 	if !reUUID.MatchString(in.FeatureSetID) {
-		return ErrNoRef
+		return pkg, ErrNoRef
 	}
 	var fsOwner string
 	var fsFeatures []string
@@ -417,26 +417,26 @@ func validateResellerPlanTx(ctx context.Context, tx pgx.Tx, resellerID string, i
 		SELECT coalesce(owner_reseller_id::text, ''), features
 		  FROM feature_sets WHERE id = $1`, in.FeatureSetID).Scan(&fsOwner, &fsFeatures)
 	if err == pgx.ErrNoRows {
-		return ErrNoRef
+		return pkg, ErrNoRef
 	}
 	if err != nil {
-		return err
+		return pkg, err
 	}
 	if fsOwner != "" && fsOwner != resellerID {
-		return ErrNoRef
+		return pkg, ErrNoRef
 	}
 	if !pkg.allowsFeatures(fsFeatures) {
-		return ErrFeatureNotAllowed
+		return pkg, ErrFeatureNotAllowed
 	}
 	if !pkg.allowOversell {
 		if pkg.maxDiskMB > 0 && (in.DiskMB == 0 || in.DiskMB > pkg.maxDiskMB) {
-			return ErrResellerDisk
+			return pkg, ErrResellerDisk
 		}
 		if pkg.maxBWMB > 0 && (in.MaxBandwidthMB == 0 || in.MaxBandwidthMB > pkg.maxBWMB) {
-			return ErrResellerBandwidth
+			return pkg, ErrResellerBandwidth
 		}
 	}
-	return nil
+	return pkg, nil
 }
 
 // notFrozen refuses any change to an account that is moving to another node (ErrMoving),

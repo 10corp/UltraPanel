@@ -782,7 +782,7 @@ func (db *DB) CreatePlanForScope(ctx context.Context, sc Scope, in PlanInput) (s
 	var id string
 	err := db.InScopedTx(ctx, AllAccounts, func(tx pgx.Tx) error {
 		if resID != "" {
-			if err := validateResellerPlanTx(ctx, tx, resID, in); err != nil {
+			if _, err := validateResellerPlanTx(ctx, tx, resID, in); err != nil {
 				return err
 			}
 		}
@@ -831,8 +831,34 @@ func (db *DB) UpdatePlanForScope(ctx context.Context, sc Scope, id string, in Pl
 				return ErrNotFound
 			}
 			in.OwnerResellerID = resID
-			if err := validateResellerPlanTx(ctx, tx, resID, in); err != nil {
+			pkg, err := validateResellerPlanTx(ctx, tx, resID, in)
+			if err != nil {
 				return err
+			}
+			if !pkg.allowOversell {
+				var countOnPlan, otherDisk, otherBW int64
+				if err := tx.QueryRow(ctx, `
+					SELECT count(*) FILTER (WHERE a.plan_id = $2),
+					       coalesce(sum(pl.disk_mb) FILTER (WHERE a.plan_id <> $2), 0),
+					       coalesce(sum(pl.max_bandwidth_mb) FILTER (WHERE a.plan_id <> $2), 0)
+					  FROM accounts a
+					  JOIN plans pl ON pl.id = a.plan_id
+					 WHERE a.reseller_id = $1 AND a.deleted_at IS NULL`, resID, id).
+					Scan(&countOnPlan, &otherDisk, &otherBW); err != nil {
+					return err
+				}
+				if countOnPlan > 0 {
+					if pkg.maxDiskMB > 0 {
+						if in.DiskMB == 0 || otherDisk > pkg.maxDiskMB || countOnPlan > (pkg.maxDiskMB-otherDisk)/in.DiskMB {
+							return ErrResellerDisk
+						}
+					}
+					if pkg.maxBWMB > 0 {
+						if in.MaxBandwidthMB == 0 || otherBW > pkg.maxBWMB || countOnPlan > (pkg.maxBWMB-otherBW)/in.MaxBandwidthMB {
+							return ErrResellerBandwidth
+						}
+					}
+				}
 			}
 		}
 		if in.PHPVersions != nil {

@@ -295,6 +295,10 @@ func (s *Server) billingCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) billingRotate(w http.ResponseWriter, r *http.Request) {
 	v := viewerFrom(r.Context())
+	if v.Reseller != nil && !v.Reseller.AllowBillingAPI {
+		s.renderBilling(w, r, http.StatusForbidden, page{Error: "Your reseller package does not allow Billing API integrations."}, nil)
+		return
+	}
 	id := r.PathValue("id")
 	if !v.RecentSignIn() {
 		s.renderBilling(w, r, http.StatusForbidden, page{Error: "To rotate a billing key, sign out and sign in again first (your sign-in is older than 15 minutes)."}, nil)
@@ -318,6 +322,10 @@ func (s *Server) billingRotate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) billingUpdate(w http.ResponseWriter, r *http.Request) {
 	v := viewerFrom(r.Context())
+	if v.Reseller != nil && !v.Reseller.AllowBillingAPI {
+		s.renderBilling(w, r, http.StatusForbidden, page{Error: "Your reseller package does not allow Billing API integrations."}, nil)
+		return
+	}
 	if !v.RecentSignIn() {
 		s.renderBilling(w, r, http.StatusForbidden, page{Error: needRecent}, nil)
 		return
@@ -331,14 +339,7 @@ func (s *Server) billingUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	enabled := r.PostFormValue("enabled") == "on"
 	if r.PostFormValue("policy_form") != "1" {
-		if !v.IsAdmin() {
-			cur, _, err := s.db.BillingIntegrationKey(r.Context(), id)
-			if errors.Is(err, paneldb.ErrNotFound) || cur.ResellerID != v.scope().Reseller() {
-				s.renderBilling(w, r, http.StatusNotFound, page{Error: "That integration doesn't exist."}, nil)
-				return
-			}
-		}
-		err := s.db.UpdateBillingIntegration(r.Context(), id, enabled, allowed)
+		err := s.db.UpdateBillingIntegration(r.Context(), v.scope(), id, enabled, allowed)
 		if errors.Is(err, paneldb.ErrNotFound) {
 			s.renderBilling(w, r, http.StatusNotFound, page{Error: "That integration doesn't exist."}, nil)
 			return

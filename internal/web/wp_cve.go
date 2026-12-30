@@ -238,6 +238,6 @@ func (s *Server) adminSyncWPVulnFeed(w http.ResponseWriter, r *http.Request) {
 		s.renderWordPress(w, r, http.StatusBadGateway, page{Error: "Feed sync failed: " + err.Error()}, "", "", nil)
 		return
 	}
-	s.audit(r, "wordpress.cve_feed_synced", "wp_vuln_advisories", "wordfence", map[string]any{"count": count})
+	s.audit(r, "wordpress.cve_feed_synced", "wp_vuln_advisories", "", map[string]any{"source": "wordfence", "count": count})
 	s.renderWordPress(w, r, http.StatusOK, page{Notice: fmt.Sprintf("Synced %d WordPress vulnerability advisories from Wordfence Intelligence.", count)}, "", "", nil)
 }

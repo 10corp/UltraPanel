@@ -35,20 +35,22 @@ func BillingKeyAAD(integrationID string) []byte {
 }
 
 type BillingIntegration struct {
-	ID, Kind, Name   string
-	ResellerID       string // "" = global Admin integration; non-empty = locked to this reseller sandbox
-	ResellerUsername string
-	AllowedIPs       []netip.Prefix
-	AllowedPlanIDs   []string // empty = all allowed by admin/reseller scope
-	AllowedPlanNames []string
-	AllowResellers   bool
-	AllowTerminate   bool
-	MaxAccounts      int
-	Enabled          bool
-	Services         int64
-	LastUsedAt       *time.Time
-	KeyRotatedAt     time.Time
-	CreatedAt        time.Time
+	ID, Kind, Name          string
+	ResellerID              string // "" = global Admin integration; non-empty = locked to this reseller sandbox
+	ResellerUsername        string
+	ResellerStatus          string
+	ResellerAllowBillingAPI bool
+	AllowedIPs              []netip.Prefix
+	AllowedPlanIDs          []string // empty = all allowed by admin/reseller scope
+	AllowedPlanNames        []string
+	AllowResellers          bool
+	AllowTerminate          bool
+	MaxAccounts             int
+	Enabled                 bool
+	Services                int64
+	LastUsedAt              *time.Time
+	KeyRotatedAt            time.Time
+	CreatedAt               time.Time
 }
 
 type BillingIntegrationInput struct {
@@ -85,6 +87,7 @@ func (b *BillingIntegration) AllowsIP(ip netip.Addr) bool {
 
 const billingCols = `b.id::text, b.kind, b.name,
 	coalesce(b.reseller_id::text, ''), coalesce(r.username, ''),
+	coalesce(r.status, ''), coalesce(rp.allow_billing_api, true),
 	b.allowed_ips, coalesce(b.allowed_plan_ids::text[], '{}'),
 	coalesce((SELECT array_agg(pl.name ORDER BY pl.name) FROM plans pl WHERE pl.id = ANY(b.allowed_plan_ids)), '{}'),
 	b.allow_resellers, b.allow_terminate, b.max_accounts,
@@ -98,6 +101,7 @@ func scanBilling(row pgx.Row, extra ...any) (BillingIntegration, error) {
 	var b BillingIntegration
 	dest := append([]any{&b.ID, &b.Kind, &b.Name,
 		&b.ResellerID, &b.ResellerUsername,
+		&b.ResellerStatus, &b.ResellerAllowBillingAPI,
 		&b.AllowedIPs, &b.AllowedPlanIDs, &b.AllowedPlanNames,
 		&b.AllowResellers, &b.AllowTerminate, &b.MaxAccounts,
 		&b.Enabled, &b.LastUsedAt, &b.KeyRotatedAt,
@@ -125,6 +129,7 @@ func (db *DB) ListBillingIntegrationsForScope(ctx context.Context, sc Scope) ([]
 			SELECT `+billingCols+`
 			  FROM billing_integrations b
 			  LEFT JOIN principals r ON r.id = b.reseller_id
+			  LEFT JOIN reseller_packages rp ON rp.id = r.reseller_package_id
 			 WHERE ($1::boolean OR b.reseller_id = NULLIF($2, '')::uuid)
 			 ORDER BY b.name`, sc.IsAll(), resID)
 		if err != nil {
@@ -149,6 +154,7 @@ func (db *DB) BillingIntegrationKey(ctx context.Context, id string) (BillingInte
 			SELECT `+billingCols+`, b.hmac_key_enc
 			  FROM billing_integrations b
 			  LEFT JOIN principals r ON r.id = b.reseller_id
+			  LEFT JOIN reseller_packages rp ON rp.id = r.reseller_package_id
 			 WHERE b.id = $1`, id), &key)
 		return err
 	})
@@ -225,12 +231,19 @@ func (db *DB) RotateBillingKey(ctx context.Context, sc Scope, id string, key []b
 	})
 }
 
-// UpdateBillingIntegration turns an integration on or off and sets its allowed addresses.
-func (db *DB) UpdateBillingIntegration(ctx context.Context, id string, enabled bool, allowed []netip.Prefix) error {
+// UpdateBillingIntegration turns an integration on or off and sets its allowed addresses within scope.
+func (db *DB) UpdateBillingIntegration(ctx context.Context, sc Scope, id string, enabled bool, allowed []netip.Prefix) error {
 	if !reUUID.MatchString(id) {
 		return ErrNotFound
 	}
-	tag, err := db.Pool.Exec(ctx, `UPDATE billing_integrations SET enabled = $2, allowed_ips = $3 WHERE id = $1`, id, enabled, allowed)
+	resID := sc.Reseller()
+	if !sc.IsAll() && resID == "" {
+		return ErrNotFound
+	}
+	tag, err := db.Pool.Exec(ctx, `
+		UPDATE billing_integrations SET enabled = $2, allowed_ips = $3
+		 WHERE id = $1 AND ($4::boolean OR reseller_id = NULLIF($5, '')::uuid)`,
+		id, enabled, allowed, sc.IsAll(), resID)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = ErrNotFound
 	}
@@ -307,7 +320,7 @@ func (db *DB) BillingLookupScoped(ctx context.Context, integrationID, externalID
 		return tx.QueryRow(ctx, `
 			SELECT coalesce(a.id::text, ''), coalesce(s.reseller_id::text, ''),
 			       coalesce(ap.username, rp.username, ''),
-			       coalesce(a.deleted_at IS NOT NULL, s.terminated_at IS NOT NULL)
+			       (a.deleted_at IS NOT NULL OR s.terminated_at IS NOT NULL)
 			  FROM billing_services s
 			  LEFT JOIN accounts a ON a.id = s.account_id
 			  LEFT JOIN principals ap ON ap.id = a.principal_id
@@ -401,7 +414,7 @@ func (db *DB) ProvisionAccount(ctx context.Context, in ProvisionInput) (id strin
 		var deleted bool
 		err := tx.QueryRow(ctx, `
 			SELECT coalesce(a.id::text, ''), coalesce(s.reseller_id::text, ''),
-			       coalesce(a.deleted_at IS NOT NULL, s.terminated_at IS NOT NULL)
+			       (a.deleted_at IS NOT NULL OR s.terminated_at IS NOT NULL)
 			  FROM billing_services s LEFT JOIN accounts a ON a.id = s.account_id
 			 WHERE s.integration_id = $1 AND s.external_service_id = $2`, in.IntegrationID, in.ExternalID).Scan(&existingAccount, &existingReseller, &deleted)
 		if err == nil {
@@ -418,6 +431,9 @@ func (db *DB) ProvisionAccount(ctx context.Context, in ProvisionInput) (id strin
 			return err
 		}
 		if in.MaxAccounts > 0 {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM billing_integrations WHERE id = $1 FOR UPDATE`, in.IntegrationID); err != nil {
+				return err
+			}
 			var liveServices int
 			if err := tx.QueryRow(ctx, `
 				SELECT count(*) FROM billing_services s LEFT JOIN accounts a ON a.id = s.account_id
@@ -466,7 +482,7 @@ func (db *DB) ProvisionReseller(ctx context.Context, in ProvisionInput) (id stri
 		var terminated bool
 		err := tx.QueryRow(ctx, `
 			SELECT coalesce(s.account_id::text, ''), coalesce(s.reseller_id::text, ''),
-			       coalesce(a.deleted_at IS NOT NULL, s.terminated_at IS NOT NULL)
+			       (a.deleted_at IS NOT NULL OR s.terminated_at IS NOT NULL)
 			  FROM billing_services s LEFT JOIN accounts a ON a.id = s.account_id
 			 WHERE s.integration_id = $1 AND s.external_service_id = $2`, in.IntegrationID, in.ExternalID).Scan(&existingAccount, &existingReseller, &terminated)
 		if err == nil {

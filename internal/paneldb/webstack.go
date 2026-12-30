@@ -311,8 +311,8 @@ func (db *DB) SetPlatformPHP(ctx context.Context, sc Scope, actorID string, glob
 			return err
 		}
 		if err := auditTx(ctx, tx, AuditEntry{
-			ActorID: actorID, Via: "ui", Action: "admin.platform_php.updated", TargetKind: "platform_php_settings", TargetID: "1",
-			Details: map[string]any{"global_count": len(normG), "cli_count": len(normC)},
+			ActorID: actorID, Via: "ui", Action: "admin.platform_php.updated", TargetKind: "platform_php_settings",
+			Details: map[string]any{"scope": "platform", "global_count": len(normG), "cli_count": len(normC)},
 		}); err != nil {
 			return err
 		}

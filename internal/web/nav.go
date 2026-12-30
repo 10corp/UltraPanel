@@ -455,7 +455,7 @@ func (s *Server) serverProfileSave(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.audit(r, "server.profile_updated", "server", string(prof), map[string]any{
+	s.audit(r, "server.profile_updated", "server", "", map[string]any{
 		"server_profile":   prof,
 		"module_overrides": overrides,
 	})
@@ -484,6 +484,6 @@ func (s *Server) serverPHPSave(w http.ResponseWriter, r *http.Request) {
 		s.renderServerProfile(w, r, http.StatusUnprocessableEntity, "", err.Error())
 		return
 	}
-	s.audit(r, "server.platform_php_updated", "server", "platform", map[string]any{"global_count": len(globalDir), "cli_count": len(cliDir)})
+	s.audit(r, "server.platform_php_updated", "server", "", map[string]any{"scope": "platform", "global_count": len(globalDir), "cli_count": len(cliDir)})
 	s.renderServerProfile(w, r, http.StatusOK, "Server-wide php.ini defaults saved and queued across accounts.", "")
 }
