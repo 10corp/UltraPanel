@@ -23,4 +23,5 @@ dist/
 /ultracli
 /pkgacct
 /restorepkg
+/tools/protogen/protogen
 Source/

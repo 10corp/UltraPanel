@@ -5,19 +5,31 @@ on:
     branches: [master, main]
   pull_request:
     branches: [master, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Verify clean-room policy (Source/ must stay untracked)
+      - name: Verify clean-room and binary hygiene policy
         run: |
           if [ -n "$(git ls-files Source/)" ]; then
             echo "ERROR: Source/ must never be tracked in git" >&2
+            exit 1
+          fi
+          elfs="$(git ls-files -z | xargs -0 file -- | grep -F ': ELF ' || true)"
+          if [ -n "$elfs" ]; then
+            echo "ERROR: compiled ELF binary tracked in git:" >&2
+            printf '%s\n' "$elfs" >&2
             exit 1
           fi
 
@@ -26,23 +38,35 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check gofmt on changed Go files (PRs)
-        if: github.event_name == 'pull_request'
+      - name: Check gofmt across Go packages
         run: |
-          unfmt="$(git diff --name-only --diff-filter=AM "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" -- '*.go' | xargs -r gofmt -l)"
+          unfmt="$(gofmt -l cmd/ internal/ tools/)"
           if [ -n "$unfmt" ]; then
             echo "ERROR: unformatted Go files:" >&2
             printf '%s\n' "$unfmt" >&2
             exit 1
           fi
 
-      - name: Run go vet (unit + integration)
+      - name: Run go vet and compile all binaries
         run: |
           go vet ./...
           go vet -tags integration ./...
+          (cd tools/protogen && go vet ./...)
+          go build ./...
 
       - name: Run Go unit tests and Pass 2 RLS AST guards
         run: go test -count=1 ./...
+
+      - name: Run Go race detector on concurrent subsystems
+        run: go test -race ./internal/agent ./internal/updater ./internal/billingsig ./internal/cronsched ./internal/auth
+
+      - name: Run WHMCS & Blesta billing integration tests
+        run: |
+          if ! command -v php >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends php-cli
+          fi
+          php integrations/whmcs/tests/run.php
+          php integrations/blesta/tests/run.php
 
       - name: Check EL10 & mirror shell scripts
         run: bash -n scripts/*.sh deploy/el10/*.sh
